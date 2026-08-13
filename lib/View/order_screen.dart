@@ -1,0 +1,1519 @@
+import 'package:emart/View/tracking_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../Controller/cart_controller.dart';
+import '../Controller/order_controller.dart';
+import '../Model/cart_model.dart' as cart;
+import '../Model/order_model.dart';
+import 'cart_screen.dart';
+import 'category_screen.dart';
+import 'order_details_screen.dart';
+
+class OrderScreen extends StatefulWidget {
+  const OrderScreen({super.key});
+
+  @override
+  State<OrderScreen> createState() => _OrderScreenState();
+}
+
+class _OrderScreenState extends State<OrderScreen> {
+  // ================= THEME (unchanged - dark, matches app) =================
+  static const Color primaryCyan = Color(0xff00E0C7);
+  static const Color darkBgTop = Color(0xff071B34);
+  static const Color darkBgMid = Color(0xff0B4F4A);
+  static const Color darkBgBottom = Color(0xff169B8F);
+  // Amazon/Flipkart-style "info strip" background above each card,
+  // slightly darker/flatter than the glass card body so it reads as a
+  // distinct header block (like Amazon's grey bar).
+  static const Color infoStripColor = Color(0x14000000);
+
+  final TextEditingController _searchController = TextEditingController();
+  final OrderController controller = Get.isRegistered<OrderController>()
+      ? Get.find<OrderController>()
+      : Get.put(OrderController());
+
+  final RxBool isHistory = false.obs;
+  final RxString searchQuery = ''.obs;
+  final RxnString selectedStatusFilter = RxnString();
+  final RxString dateFilter = 'All Time'.obs;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String imageUrl(String? path) {
+    if (path == null || path.isEmpty) return "";
+    return path.replaceAll("/storage/images/products/", "/storage/images/");
+  }
+
+  double getOrderTotal(Datum order) {
+    double total = 0;
+    order.cart?.items.forEach((key, item) {
+      total += (item.price ?? 0) * (item.qty ?? 1);
+    });
+    return total;
+  }
+
+  double getOrderShipping(Datum order) {
+    return (order.shipping?.price ?? 0).toDouble();
+  }
+
+  double getOrderDiscount(Datum order) {
+    return double.tryParse(order.discount ?? '') ?? 0.0;
+  }
+
+  double getOrderGrandTotal(Datum order) {
+    final subtotal = getOrderTotal(order);
+    final shippingAmount = getOrderShipping(order);
+    final discountAmount = getOrderDiscount(order);
+    final grandTotal = subtotal + shippingAmount - discountAmount;
+    return grandTotal < 0 ? 0.0 : grandTotal;
+  }
+
+  List<Datum> getFilteredOrders() {
+    List<Datum> orders = controller.myOrderList.where((order) {
+      final status = order.orderStatus?.toLowerCase() ?? "";
+      final isActive =
+          status != "completed" &&
+              status != "delivered" &&
+              status != "cancelled";
+      return isHistory.value ? !isActive : isActive;
+    }).toList();
+
+    if (searchQuery.value.trim().isNotEmpty) {
+      final query = searchQuery.value.trim().replaceAll('#', '').toLowerCase();
+      orders = orders.where((order) {
+        final orderIdString = order.id?.toString().toLowerCase() ?? '';
+        return orderIdString.contains(query);
+      }).toList();
+    }
+
+    if (selectedStatusFilter.value != null) {
+      orders = orders.where((order) {
+        return order.orderStatus?.toLowerCase() ==
+            selectedStatusFilter.value!.toLowerCase();
+      }).toList();
+    }
+
+    if (dateFilter.value != 'All Time') {
+      final now = DateTime.now();
+      orders = orders.where((order) {
+        final orderDate = order.createdAt;
+        if (orderDate == null) return false;
+        final difference = now.difference(orderDate).inDays;
+        if (difference < 0) return false;
+        if (dateFilter.value == 'Last 7 Days') return difference <= 7;
+        if (dateFilter.value == 'Last 30 Days') return difference <= 30;
+        return true;
+      }).toList();
+    }
+
+    return orders;
+  }
+
+  /// Per-user sequential order numbers (#1, #2, #3...) based on the
+  /// order's creation date — oldest = #1 — instead of the raw backend
+  /// `order.id`, which is a global id shared across every user's orders.
+  /// Only used for what's shown on screen; every action (track / cancel /
+  /// details / API calls) still uses the real `order.id`.
+  Map<int, int> _buildOrderNumberMap() {
+    final sorted = List<Datum>.from(controller.myOrderList)
+      ..sort((a, b) {
+        final aDate = a.createdAt ?? DateTime(2000);
+        final bDate = b.createdAt ?? DateTime(2000);
+        return aDate.compareTo(bDate);
+      });
+
+    final Map<int, int> numberMap = {};
+    for (int i = 0; i < sorted.length; i++) {
+      final id = sorted[i].id;
+      if (id != null) numberMap[id] = i + 1;
+    }
+    return numberMap;
+  }
+
+  Color statusColor(String? status) {
+    switch (status?.toLowerCase()) {
+      case "completed":
+      case "delivered":
+        return Colors.greenAccent;
+      case "pending":
+        return Colors.orangeAccent;
+      case "processing":
+        return Colors.blueAccent;
+      case "shipped":
+      case "out_for_delivery":
+        return Colors.purpleAccent;
+      case "cancelled":
+        return Colors.redAccent;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  Widget statusBadge(String? status) {
+    final color = statusColor(status);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 420),
+      switchInCurve: Curves.easeOutBack,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: animation,
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      child: Container(
+        key: ValueKey<String>(status ?? 'unknown'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.14),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: color.withOpacity(0.4)),
+        ),
+        child: Text(
+          (status ?? "").toUpperCase(),
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w700,
+            fontSize: 11,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget networkImage(String url, {double? height, double? width}) {
+    Widget placeholder() => Container(
+      height: height,
+      width: width,
+      color: Colors.white10,
+      child: const Icon(Icons.broken_image, color: Colors.white38, size: 26),
+    );
+
+    if (url.isEmpty || !url.startsWith('http')) return placeholder();
+
+    return Image.network(
+      url,
+      height: height,
+      width: width,
+      fit: BoxFit.cover,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return SizedBox(
+          height: height,
+          width: width,
+          child: const Center(
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: primaryCyan,
+              ),
+            ),
+          ),
+        );
+      },
+      errorBuilder: (_, __, ___) => placeholder(),
+    );
+  }
+
+  Widget glassCard({required Widget child, EdgeInsetsGeometry? padding}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: padding ?? EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(.07),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withOpacity(.12)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: child,
+      ),
+    );
+  }
+
+  /// Amazon/Flipkart-style label+value pair used in the grey info strip
+  /// above each order ("ORDER PLACED", "TOTAL", "ORDER #").
+  Widget _infoCell(String label, String value, {bool alignEnd = false}) {
+    return Column(
+      crossAxisAlignment:
+      alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: const TextStyle(
+            color: Colors.white38,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  void showFilterBottomSheet() {
+    Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [darkBgMid, darkBgTop],
+          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Obx(
+              () => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Filter Orders",
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: Get.back,
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.close,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              const Text(
+                "Status",
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children:
+                [
+                  "Pending",
+                  "Processing",
+                  "Completed",
+                  "Delivered",
+                  "Cancelled",
+                ].map((status) {
+                  final isSelected = selectedStatusFilter.value == status;
+                  return GestureDetector(
+                    onTap: () {
+                      selectedStatusFilter.value = isSelected
+                          ? null
+                          : status;
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? primaryCyan
+                            : Colors.white.withOpacity(.08),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: isSelected
+                              ? primaryCyan
+                              : Colors.white.withOpacity(.15),
+                        ),
+                      ),
+                      child: Text(
+                        status,
+                        style: TextStyle(
+                          color: isSelected ? Colors.black : Colors.white70,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                "Date Range",
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withOpacity(.12)),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButtonFormField<String>(
+                    value: dateFilter.value,
+                    dropdownColor: const Color(0xFF11324A),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: Colors.white70,
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    items: ['All Time', 'Last 7 Days', 'Last 30 Days']
+                        .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                        .toList(),
+                    onChanged: (val) => dateFilter.value = val!,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        selectedStatusFilter.value = null;
+                        dateFilter.value = 'All Time';
+                        Get.back();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        side: BorderSide(color: Colors.white.withOpacity(.25)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        "Reset",
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Get.back(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primaryCyan,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        "Apply",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+    );
+  }
+
+  Future<void> showCancelDialog(int orderId) async {
+    Get.dialog(
+      Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [darkBgMid, darkBgTop],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withOpacity(.12)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Cancel Order",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                "Are you sure you want to cancel this order?",
+                style: TextStyle(color: Colors.white70, fontSize: 13.5),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: Get.back,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: Colors.white.withOpacity(.25)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        "No",
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.redAccent,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () async {
+                        Get.back();
+                        final success = await controller.cancelOrder(orderId);
+                        if (success) {
+                          Get.snackbar(
+                            "Order Cancelled",
+                            "Your order has been cancelled successfully.",
+                            snackPosition: SnackPosition.BOTTOM,
+                            backgroundColor: const Color(0xff0B4F4A),
+                            colorText: Colors.white,
+                          );
+                        } else {
+                          Get.snackbar(
+                            "Cancel Failed",
+                            controller.errorMessage.value ??
+                                "Could not cancel this order. Please try again.",
+                            snackPosition: SnackPosition.BOTTOM,
+                            backgroundColor: Colors.redAccent,
+                            colorText: Colors.white,
+                          );
+                        }
+                      },
+                      child: const Text(
+                        "Yes",
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openTracking(Datum order) {
+    Get.to(
+          () => TrackingScreen(order: order),
+      transition: Transition.cupertino,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _buyAgain(Datum order, List<dynamic> itemsList) {
+    final cartController = Get.find<CartController>();
+    for (final product in itemsList) {
+      List<cart.Attribute> activeCartAttributes = [];
+      if (product.attribute != null) {
+        final histAttr = product.attribute!;
+        final fallbackAttrId = product.optionsId.isNotEmpty
+            ? product.optionsId.first
+            : 0;
+
+        List<cart.Option> parsedOptions = [];
+        for (int i = 0; i < histAttr.optionName.length; i++) {
+          final name = histAttr.optionName[i];
+          final price = i < histAttr.optionPrice.length
+              ? histAttr.optionPrice[i]
+              : 0;
+
+          parsedOptions.add(
+            cart.Option(
+              id: i + 1,
+              attributeId: fallbackAttrId,
+              name: name,
+              keyword: name.toLowerCase(),
+              price: price.toDouble(),
+              stock: "unlimited",
+            ),
+          );
+        }
+
+        activeCartAttributes.add(
+          cart.Attribute(
+            id: fallbackAttrId,
+            itemId: fallbackAttrId,
+            name: histAttr.names.isNotEmpty ? histAttr.names.first : "Variant",
+            keyword: histAttr.names.isNotEmpty
+                ? histAttr.names.first.toLowerCase()
+                : "variant",
+            options: parsedOptions,
+          ),
+        );
+      }
+
+      final uniqueItemId = product.slug != null && product.slug!.isNotEmpty
+          ? product.slug.hashCode
+          : (product.optionsId.isNotEmpty
+          ? product.optionsId.first
+          : (product.name ?? '').hashCode);
+
+      cartController.addToCart(
+        cart.CartItem(
+          cartId: 0,
+          qty: product.qty ?? 1,
+          itemId: uniqueItemId,
+          name: product.name ?? "",
+          slug: product.slug ?? "",
+          photo: imageUrl(product.photo),
+          discountPrice: product.price ?? 0.0,
+          previousPrice: product.price ?? 0.0,
+          attributes: activeCartAttributes,
+        ),
+      );
+    }
+    Get.to(() => const CartScreen());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        iconTheme: const IconThemeData(color: Colors.white),
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 18,
+          ),
+          onPressed: () => Navigator.of(context).canPop()
+              ? Navigator.pop(context)
+              : Get.offAll(() => const CategoryScreen()),
+        ),
+        title: const Column(
+          children: [
+            Text(
+              "My Orders",
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+            Text(
+              "Track and manage your purchases",
+              style: TextStyle(color: Colors.white60, fontSize: 11.5),
+            ),
+          ],
+        ),
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [darkBgTop, darkBgMid, darkBgBottom],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: SafeArea(
+          child: Obx(() {
+            if (controller.isLoadingOrders.value) {
+              return const Center(
+                child: CircularProgressIndicator(color: primaryCyan),
+              );
+            }
+
+            final filteredList = getFilteredOrders();
+            final orderNumberMap = _buildOrderNumberMap();
+
+            return Column(
+              children: [
+                const SizedBox(height: 12),
+
+                /// ================= PILL TABS =================
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(.08),
+                    borderRadius: BorderRadius.circular(40),
+                    border: Border.all(color: Colors.white.withOpacity(.1)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => isHistory.value = false,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            decoration: BoxDecoration(
+                              color: !isHistory.value
+                                  ? primaryCyan
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(35),
+                            ),
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 200),
+                              style: TextStyle(
+                                color: !isHistory.value
+                                    ? const Color(0xff071B34)
+                                    : Colors.white70,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
+                              ),
+                              child: const Center(child: Text("Active Orders")),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            isHistory.value = true;
+                            selectedStatusFilter.value = null;
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            decoration: BoxDecoration(
+                              color: isHistory.value
+                                  ? primaryCyan
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(35),
+                            ),
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 200),
+                              style: TextStyle(
+                                color: isHistory.value
+                                    ? const Color(0xff071B34)
+                                    : Colors.white70,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
+                              ),
+                              child: const Center(child: Text("Order History")),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                /// ================= SEARCH + FILTER =================
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(.08),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withOpacity(.1),
+                            ),
+                          ),
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (value) => searchQuery.value = value,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: "Search Orders...",
+                              hintStyle: TextStyle(
+                                color: Colors.white38,
+                                fontSize: 14,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search,
+                                color: Colors.white54,
+                                size: 20,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.symmetric(
+                                vertical: 14,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Obx(() {
+                        final active =
+                            selectedStatusFilter.value != null ||
+                                dateFilter.value != 'All Time';
+                        return InkWell(
+                          onTap: showFilterBottomSheet,
+                          borderRadius: BorderRadius.circular(14),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOut,
+                            height: 50,
+                            width: 50,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? primaryCyan.withOpacity(.18)
+                                  : Colors.white.withOpacity(.08),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: active
+                                    ? primaryCyan
+                                    : Colors.white.withOpacity(.1),
+                              ),
+                            ),
+                            child: AnimatedRotation(
+                              turns: active ? 0.02 : 0,
+                              duration: const Duration(milliseconds: 220),
+                              child: Icon(
+                                Icons.tune_rounded,
+                                color: active ? primaryCyan : Colors.white70,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 320),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.03),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: filteredList.isEmpty
+                        ? Center(
+                      key: ValueKey('empty_${isHistory.value}'),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            height: 90,
+                            width: 90,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(.05),
+                            ),
+                            child: Icon(
+                              isHistory.value
+                                  ? Icons.history
+                                  : Icons.local_shipping_outlined,
+                              size: 40,
+                              color: Colors.white24,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            isHistory.value
+                                ? "No order history found"
+                                : "No active orders found",
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                        : ListView.builder(
+                      key: ValueKey(
+                        'list_${isHistory.value}_${filteredList.length}',
+                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      itemCount: filteredList.length,
+                      itemBuilder: (context, index) {
+                        final order = filteredList[index];
+                        final grandTotal = getOrderGrandTotal(order);
+                        final itemsList =
+                            order.cart?.items.values.toList() ?? [];
+                        final currency = order.currencySign ?? '\$';
+                        final displayNumber =
+                            orderNumberMap[order.id] ?? order.id ?? 0;
+                        final dateStr = order.createdAt != null
+                            ? "${order.createdAt!.day.toString().padLeft(2, '0')}/${order.createdAt!.month.toString().padLeft(2, '0')}/${order.createdAt!.year}"
+                            : "-";
+
+                        return _FadeSlideIn(
+                          index: index,
+                          child: glassCard(
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.stretch,
+                              children: [
+                                /// ============ AMAZON-STYLE INFO STRIP ============
+                                InkWell(
+                                  onTap: () => Get.to(
+                                        () =>
+                                        OrderDetailScreen(order: order),
+                                  ),
+                                  child: Container(
+                                    color: infoStripColor,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      12,
+                                      16,
+                                      12,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        _infoCell("Order Placed", dateStr),
+                                        const SizedBox(width: 18),
+                                        _infoCell(
+                                          "Total",
+                                          "$currency${grandTotal.toStringAsFixed(2)}",
+                                        ),
+                                        const Spacer(),
+                                        _infoCell(
+                                          "Order #",
+                                          "$displayNumber",
+                                          alignEnd: true,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: Colors.white38,
+                                          size: 20,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                Divider(
+                                  color: Colors.white.withOpacity(.08),
+                                  height: 1,
+                                ),
+
+                                /// ============ STATUS ROW ============
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    4,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      statusBadge(order.orderStatus),
+                                      Text(
+                                        itemsList.length == 1
+                                            ? "1 item"
+                                            : "${itemsList.length} items",
+                                        style: const TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                /// ============ PRODUCT LIST (all items, Amazon-style) ============
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    6,
+                                    16,
+                                    14,
+                                  ),
+                                  child: Column(
+                                    children: itemsList.map((item) {
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius:
+                                              BorderRadius.circular(
+                                                10,
+                                              ),
+                                              child: networkImage(
+                                                imageUrl(item.photo),
+                                                height: 54,
+                                                width: 54,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                CrossAxisAlignment
+                                                    .start,
+                                                children: [
+                                                  Text(
+                                                    item.name ?? "",
+                                                    maxLines: 2,
+                                                    overflow:
+                                                    TextOverflow
+                                                        .ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                      FontWeight.w600,
+                                                      fontSize: 13,
+                                                      height: 1.25,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(
+                                                    height: 4,
+                                                  ),
+                                                  Text(
+                                                    "Qty: ${item.qty}  •  $currency${item.price?.toStringAsFixed(2)}",
+                                                    style: const TextStyle(
+                                                      color:
+                                                      Colors.white54,
+                                                      fontSize: 11.5,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+
+                                Divider(
+                                  color: Colors.white.withOpacity(.08),
+                                  height: 1,
+                                ),
+
+                                /// ============ ACTION ROW (Amazon style buttons) ============
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    14,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () => Get.to(
+                                                () => OrderDetailScreen(
+                                              order: order,
+                                            ),
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.white70,
+                                            side: BorderSide(
+                                              color: Colors.white
+                                                  .withOpacity(.2),
+                                            ),
+                                            padding:
+                                            const EdgeInsets.symmetric(
+                                              vertical: 11,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                              BorderRadius.circular(
+                                                10,
+                                              ),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            "View Details",
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      if (!isHistory.value) ...[
+                                        Expanded(
+                                          child: _AnimatedTrackButton(
+                                            onTap: () =>
+                                                _openTracking(order),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        _AnimatedCancelButton(
+                                          onTap: () => showCancelDialog(
+                                            order.id ?? 0,
+                                          ),
+                                        ),
+                                      ] else
+                                        Expanded(
+                                          child: _AnimatedBuyAgainButton(
+                                            onBuyAgain: () => _buyAgain(
+                                              order,
+                                              itemsList,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
+      ),
+    );
+  }
+}
+
+/// ================= STAGGERED FADE + SLIDE ENTRANCE ANIMATION =================
+class _FadeSlideIn extends StatefulWidget {
+  final Widget child;
+  final int index;
+
+  const _FadeSlideIn({required this.child, required this.index});
+
+  @override
+  State<_FadeSlideIn> createState() => _FadeSlideInState();
+}
+
+class _FadeSlideInState extends State<_FadeSlideIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.06),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+
+    final delayMs = (widget.index * 55).clamp(0, 400);
+    Future.delayed(Duration(milliseconds: delayMs), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
+  }
+}
+
+/// ================= ANIMATED TRACK BUTTON =================
+class _AnimatedTrackButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _AnimatedTrackButton({required this.onTap});
+
+  @override
+  State<_AnimatedTrackButton> createState() => _AnimatedTrackButtonState();
+}
+
+class _AnimatedTrackButtonState extends State<_AnimatedTrackButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _iconSlide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.88), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 0.88, end: 1.0), weight: 60),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    _iconSlide = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 6.0), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 6.0, end: 0.0), weight: 50),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+  }
+
+  Future<void> _handleTap() async {
+    if (_controller.isAnimating) return;
+    await _controller.forward(from: 0);
+    widget.onTap();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) =>
+          Transform.scale(scale: _scale.value, child: child),
+      child: ElevatedButton(
+        onPressed: _handleTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _OrderScreenState.primaryCyan,
+          foregroundColor: Colors.black,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedBuilder(
+              animation: _iconSlide,
+              builder: (context, _) => Transform.translate(
+                offset: Offset(_iconSlide.value, 0),
+                child: const Icon(Icons.local_shipping_outlined, size: 15),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              "Track",
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// ================= ANIMATED CANCEL BUTTON =================
+class _AnimatedCancelButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _AnimatedCancelButton({required this.onTap});
+
+  @override
+  State<_AnimatedCancelButton> createState() => _AnimatedCancelButtonState();
+}
+
+class _AnimatedCancelButtonState extends State<_AnimatedCancelButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _shake;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _shake = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: -8.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -8.0, end: 8.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 8.0, end: -6.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -6.0, end: 6.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 6.0, end: -3.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -3.0, end: 0.0), weight: 1),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+  }
+
+  Future<void> _handleTap() async {
+    if (_controller.isAnimating) return;
+    await _controller.forward(from: 0);
+    widget.onTap();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) =>
+          Transform.translate(offset: Offset(_shake.value, 0), child: child),
+      child: OutlinedButton(
+        onPressed: _handleTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.redAccent,
+          side: const BorderSide(color: Colors.redAccent),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: const Icon(Icons.close_rounded, size: 17),
+      ),
+    );
+  }
+}
+
+/// ================= ANIMATED BUY AGAIN BUTTON =================
+enum _BuyAgainState { idle, adding, added }
+
+class _AnimatedBuyAgainButton extends StatefulWidget {
+  final VoidCallback onBuyAgain;
+
+  const _AnimatedBuyAgainButton({required this.onBuyAgain});
+
+  @override
+  State<_AnimatedBuyAgainButton> createState() =>
+      _AnimatedBuyAgainButtonState();
+}
+
+class _AnimatedBuyAgainButtonState extends State<_AnimatedBuyAgainButton>
+    with SingleTickerProviderStateMixin {
+  _BuyAgainState _state = _BuyAgainState.idle;
+  late final AnimationController _bounceController;
+  late final Animation<double> _bounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _bounceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _bounce =
+        TweenSequence<double>([
+          TweenSequenceItem(tween: Tween(begin: 0.0, end: -10.0), weight: 25),
+          TweenSequenceItem(tween: Tween(begin: -10.0, end: 2.0), weight: 25),
+          TweenSequenceItem(tween: Tween(begin: 2.0, end: -4.0), weight: 25),
+          TweenSequenceItem(tween: Tween(begin: -4.0, end: 0.0), weight: 25),
+        ]).animate(
+          CurvedAnimation(parent: _bounceController, curve: Curves.easeOut),
+        );
+  }
+
+  Future<void> _handleTap() async {
+    if (_state != _BuyAgainState.idle) return;
+
+    setState(() => _state = _BuyAgainState.adding);
+    _bounceController.forward(from: 0);
+
+    await Future.delayed(const Duration(milliseconds: 550));
+    if (!mounted) return;
+
+    setState(() => _state = _BuyAgainState.added);
+    await Future.delayed(const Duration(milliseconds: 450));
+    if (!mounted) return;
+
+    widget.onBuyAgain();
+
+    setState(() => _state = _BuyAgainState.idle);
+  }
+
+  @override
+  void dispose() {
+    _bounceController.dispose();
+    super.dispose();
+  }
+
+  IconData get _icon {
+    switch (_state) {
+      case _BuyAgainState.adding:
+        return Icons.shopping_cart_outlined;
+      case _BuyAgainState.added:
+        return Icons.check_circle_rounded;
+      case _BuyAgainState.idle:
+        return Icons.refresh_rounded;
+    }
+  }
+
+  String get _label {
+    switch (_state) {
+      case _BuyAgainState.adding:
+        return "Adding...";
+      case _BuyAgainState.added:
+        return "Added";
+      case _BuyAgainState.idle:
+        return "Buy Again";
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isBusy = _state != _BuyAgainState.idle;
+
+    return ElevatedButton(
+      onPressed: isBusy ? null : _handleTap,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: _OrderScreenState.primaryCyan,
+        foregroundColor: Colors.black,
+        disabledBackgroundColor: _OrderScreenState.primaryCyan.withOpacity(.5),
+        disabledForegroundColor: Colors.black,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: _bounce,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, _bounce.value),
+              child: child,
+            ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: Icon(_icon, key: ValueKey<IconData>(_icon), size: 16),
+            ),
+          ),
+          const SizedBox(width: 6),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.3),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: Text(
+              _label,
+              key: ValueKey<String>(_label),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

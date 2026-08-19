@@ -12,6 +12,7 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../Controller/address_controller.dart';
 import '../Controller/order_controller.dart';
 import '../Controller/profile_controller.dart';
+import 'category_screen.dart';
 
 /// Stages the "Proceed To Checkout" button morphs through:
 /// idle -> processing (address check / prep) -> ready (brief pulse right
@@ -113,7 +114,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
   // Checkout underneath is never touched, so there's no flash back to it.
   void _handlePaymentSuccess(PaymentSuccessResponse response) {
     Get.off(
-          () => _PlacingOrderScreen(razorpayPaymentId: response.paymentId),
+          () => _PlacingOrderScreen(
+        razorpayPaymentId: response.paymentId,
+      ),
       transition: Transition.fadeIn,
       duration: const Duration(milliseconds: 300),
     );
@@ -176,9 +179,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     return addressJson;
   }
 
-  /// Opens Razorpay's own checkout UI directly. Razorpay's checkout already
-  /// lists every payment option (Cards, Netbanking, Wallet, Pay Later, UPI),
-  /// so this screen no longer needs its own payment-method bottom sheet.
+  /// Opens Razorpay's own checkout UI directly.
   ///
   /// ⭐ Drives the button morph: idle -> processing (while we check/fetch
   /// the address) -> ready (a brief pulse right before Razorpay's native
@@ -337,14 +338,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     /// price updates (which rebuild this Obx) don't replay
                     /// the entrance on cards that were already on screen.
                     Obx(() {
+                      debugPrint(
+                        'CART KEYS: ${cartController.cartItems.map(
+                              (e) => 'cartId=${e.cartId}, itemId=${e.itemId}, name=${e.name}',
+                        ).toList()}',
+                      );
+
                       return Column(
                         children: List.generate(
                           cartController.cartItems.length,
                               (index) {
                             final item = cartController.cartItems[index];
+
                             return _FadeSlideIn(
                               key: ValueKey(
-                                'checkout_product_${item.cartId}_$index',
+                                'checkout_product_${item.cartId}_${item.itemId}',
                               ),
                               delayMs: index.clamp(0, 8) * 90,
                               child: _productCard(index, item),
@@ -354,7 +362,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       );
                     }),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 18),
 
                     /// Price Summary — ⭐ Fade + Expand entrance, and a
                     /// Shake + Fade whenever a payment/order attempt fails.
@@ -415,7 +423,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
                                 _FadeSlideIn(
                                   delayMs: 80,
-                                  child: _priceRow("Total", total, big: true),
+                                  child: _priceRow(
+                                    "Total",
+                                    total,
+                                    big: true,
+                                  ),
                                 ),
 
                                 const SizedBox(height: 22),
@@ -478,11 +490,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Widget _addressCard() {
     return Obx(() {
       final address = addressController.address.value;
-      return GestureDetector(
+      // ⭐ NEW: address card now presses with a subtle scale via _BouncyTap
+      // instead of a bare GestureDetector.
+      return _BouncyTap(
         onTap: () async {
           await Get.to(() => AddressScreen());
           addressController.fetchAddress();
         },
+        pressScale: 0.97,
         child: Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -541,173 +556,185 @@ class _PaymentScreenState extends State<PaymentScreen> {
     });
   }
 
+  // ⭐ NEW: product card is now wrapped in `_RemovableCard`, which plays a
+  // slide + fade-out animation before actually removing the item from the
+  // cart (instead of removing instantly on tap).
   Widget _productCard(int index, CartItem item) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.08),
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: Colors.white.withOpacity(.1)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: 110,
-            width: 110,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Image.network(
-                item.photo ?? "",
-                fit: BoxFit.cover,
-                loadingBuilder: (context, child, progress) {
-                  if (progress == null) return child;
-                  return const Center(
-                    child: CircularProgressIndicator(color: primary),
-                  );
-                },
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.image_not_supported, color: Colors.white54),
+    return _RemovableCard(
+      onRemoveConfirmed: () => cartController.removeCartItem(item),
+      builder: (removeFn) => Container(
+        margin: const EdgeInsets.only(bottom: 20),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(.08),
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(color: Colors.white.withOpacity(.1)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 110,
+              width: 110,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Colors.white.withOpacity(0.1)),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Image.network(
+                  item.photo ?? "",
+                  fit: BoxFit.cover,
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(
+                      child: CircularProgressIndicator(color: primary),
+                    );
+                  },
+                  errorBuilder: (_, __, ___) => const Center(
+                    child: Icon(Icons.image_not_supported, color: Colors.white54),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.name ?? "",
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => cartController.removeCartItem(item),
-                      child: Container(
-                        height: 34,
-                        width: 34,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFBE7E7),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.red,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Row(
-                  children: [
-                    Icon(Icons.star, color: Colors.orange, size: 18),
-                    SizedBox(width: 4),
-                    Text(
-                      "4.8",
-                      style: TextStyle(color: Colors.white70, fontSize: 15),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                // ⭐ Animated Number for the per-item price
-                _AnimatedAmountText(
-                  value: item.discountPrice ?? 0,
-                  style: const TextStyle(
-                    color: primary,
-                    fontSize: 30,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    _qtyButton(
-                      Icons.remove,
-                      item.qty > 1
-                          ? () => cartController.decreaseQty(index)
-                          : null,
-                      enabled: item.qty > 1,
-                    ),
-                    // ⭐ Scale + Number Pop
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 350),
-                        transitionBuilder: (child, animation) {
-                          return ScaleTransition(
-                            scale: Tween<double>(begin: 0.3, end: 1.0).animate(
-                              CurvedAnimation(
-                                parent: animation,
-                                curve: Curves.elasticOut,
-                              ),
-                            ),
-                            child: FadeTransition(
-                              opacity: animation,
-                              child: child,
-                            ),
-                          );
-                        },
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
                         child: Text(
-                          item.qty.toString(),
-                          key: ValueKey<int>(item.qty),
+                          item.name ?? "",
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 22,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                    ),
-                    _qtyButton(
-                      Icons.add,
-                      item.qty < 10
-                          ? () => cartController.increaseQty(index)
-                          : null,
-                      enabled: item.qty < 10,
-                    ),
-                  ],
-                ),
-                if (item.qty >= 10) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    "Max quantity reached",
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(.5),
-                      fontSize: 11,
+                      GestureDetector(
+                        // ⭐ Now triggers the slide+fade-out via removeFn
+                        // instead of removing from the cart directly.
+                        onTap: removeFn,
+                        child: Container(
+                          height: 34,
+                          width: 34,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFBE7E7),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.red,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Row(
+                    children: [
+                      Icon(Icons.star, color: Colors.orange, size: 18),
+                      SizedBox(width: 4),
+                      Text(
+                        "4.8",
+                        style: TextStyle(color: Colors.white70, fontSize: 15),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // ⭐ Animated Number for the per-item price
+                  _AnimatedAmountText(
+                    value: item.discountPrice ?? 0,
+                    style: const TextStyle(
+                      color: primary,
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      _qtyButton(
+                        Icons.remove,
+                        item.qty > 1
+                            ? () => cartController.decreaseQty(index)
+                            : null,
+                        enabled: item.qty > 1,
+                      ),
+                      // ⭐ Scale + Number Pop
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 22),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 350),
+                          transitionBuilder: (child, animation) {
+                            return ScaleTransition(
+                              scale: Tween<double>(begin: 0.3, end: 1.0).animate(
+                                CurvedAnimation(
+                                  parent: animation,
+                                  curve: Curves.elasticOut,
+                                ),
+                              ),
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Text(
+                            item.qty.toString(),
+                            key: ValueKey<int>(item.qty),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      _qtyButton(
+                        Icons.add,
+                        item.qty < 10
+                            ? () => cartController.increaseQty(index)
+                            : null,
+                        enabled: item.qty < 10,
+                      ),
+                    ],
+                  ),
+                  if (item.qty >= 10) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      "Max quantity reached",
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(.5),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
+  // ⭐ NEW: quantity +/- buttons now wrapped in `_BouncyTap` for a quick
+  // press-in/press-out bounce; price/total rows stay in sync automatically
+  // since they read straight from `cartController` via Obx.
   Widget _qtyButton(IconData icon, VoidCallback? onTap, {bool enabled = true}) {
-    return GestureDetector(
+    return _BouncyTap(
       onTap: enabled ? onTap : null,
+      pressScale: 0.85,
       child: Container(
         height: 44,
         width: 44,
@@ -775,7 +802,7 @@ class _AwaitingPaymentScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: false, // no manual back-out while Razorpay owns the flow
+      canPop: false, // no manual back-out while payment/order owns the flow
       child: Scaffold(
         backgroundColor: darkBg,
         body: Center(
@@ -813,16 +840,17 @@ class _AwaitingPaymentScreen extends StatelessWidget {
 }
 
 /// ==================== ⭐ Placing Order — full screen ====================
-/// Shown the instant Razorpay reports payment success — before the order
-/// has actually been saved on the backend. This is the Amazon/Flipkart
-/// pattern: the checkout screen is popped off the stack entirely (via
-/// Get.off in _handlePaymentSuccess), so there's no stale "Processing..."
-/// button state left behind. This screen owns the order-create API call
-/// and routes to success or back-with-error based on the result.
+/// Shown the instant payment succeeds — before the order has actually been
+/// saved on the backend. This is the Amazon/Flipkart pattern: the checkout
+/// screen is popped off the stack entirely (via Get.off in
+/// _handlePaymentSuccess), so there's no stale "Processing..." button
+/// state left behind. This screen owns the order-create API call.
 class _PlacingOrderScreen extends StatefulWidget {
   final String? razorpayPaymentId;
 
-  const _PlacingOrderScreen({this.razorpayPaymentId});
+  const _PlacingOrderScreen({
+    this.razorpayPaymentId,
+  });
 
   @override
   State<_PlacingOrderScreen> createState() => _PlacingOrderScreenState();
@@ -863,36 +891,40 @@ class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
       totalAmount: cartController.total,
       shippingId: 1,
       stateId: 1,
-      discount: cartController.discountAmount.value + cartController.bulkDiscount,
+      discount:
+      cartController.discountAmount.value + cartController.bulkDiscount,
       // razorpayPaymentId: widget.razorpayPaymentId, // pass through if your API supports it
     );
 
     if (!mounted) return;
 
-    if (result != null) {
-      // ⭐ Try to surface an order id/number for the success screen — fall
-      // back gracefully if the controller/order model doesn't expose one.
-      String? orderId;
-      try {
-        final dynamic r = result;
-        orderId = (r.orderId ?? r.id)?.toString();
-      } catch (_) {
-        orderId = null;
-      }
-
-      // No artificial delay — navigate straight to the success screen the
-      // moment the order is confirmed.
-      Get.off(
-            () => _OrderSuccessScreen(orderId: orderId),
-        transition: Transition.fadeIn,
-        duration: const Duration(milliseconds: 350),
-      );
-    } else {
+    if (result == null) {
       _goBackWithError(
         orderController.errorMessage.value ??
             "Payment succeeded but order could not be saved. Please contact support.",
       );
+      return;
     }
+
+    // ⭐ Try to surface an order id/number for the success screen — fall
+    // back gracefully if the controller/order model doesn't expose one.
+    String? orderId;
+    try {
+      final dynamic r = result;
+      orderId = (r.orderId ?? r.id)?.toString();
+    } catch (_) {
+      orderId = null;
+    }
+
+    if (!mounted) return;
+
+    // No artificial delay — navigate straight to the success screen the
+    // moment the order is confirmed.
+    Get.off(
+          () => _OrderSuccessScreen(orderId: orderId),
+      transition: Transition.fadeIn,
+      duration: const Duration(milliseconds: 350),
+    );
   }
 
   Map<String, dynamic>? _buildAddressJson() {
@@ -988,7 +1020,9 @@ class _OrderSuccessScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // ⭐ Success Pop — circle + checkmark scale/bounce entrance
+                // ⭐ Success Pop — circle + checkmark scale/bounce entrance,
+                // now with a soft expanding glow ring behind it (see
+                // `_ExpandingRing`).
                 const _SuccessPop(primary: primary),
                 const SizedBox(height: 26),
                 const Text(
@@ -1072,7 +1106,7 @@ class _OrderSuccessScreen extends StatelessWidget {
                 GestureDetector(
                   onTap: () {
                     cartController.clearCart();
-                    Get.until((route) => route.isFirst);
+                    Get.offAll(() => const CategoryScreen());
                   },
                   child: const Text(
                     "Continue Shopping",
@@ -1094,10 +1128,16 @@ class _OrderSuccessScreen extends StatelessWidget {
 }
 
 /// ==================== ⭐ Animated Number ====================
-/// Smoothly tweens a price display between its old and new value whenever
-/// `value` changes. `TweenAnimationBuilder` tracks continuity internally —
-/// only `end` (i.e. `value`) matters after the first build.
-class _AnimatedAmountText extends StatelessWidget {
+/// Smoothly tweens a price display between its OLD and NEW value whenever
+/// `value` changes.
+///
+/// ⭐ FIXED: the previous version used
+/// `Tween(begin: value, end: value)`, which never animates because begin
+/// and end are always identical on every rebuild. This version is a
+/// StatefulWidget that remembers the previous value in `didUpdateWidget`
+/// and tweens from that old value to the new one, restarting the tween
+/// (via a `ValueKey`) each time the target changes.
+class _AnimatedAmountText extends StatefulWidget {
   final double value;
   final TextStyle style;
   final bool isDiscount;
@@ -1109,14 +1149,33 @@ class _AnimatedAmountText extends StatelessWidget {
   });
 
   @override
+  State<_AnimatedAmountText> createState() => _AnimatedAmountTextState();
+}
+
+class _AnimatedAmountTextState extends State<_AnimatedAmountText> {
+  late double _oldValue = widget.value;
+
+  @override
+  void didUpdateWidget(covariant _AnimatedAmountText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      _oldValue = oldWidget.value;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: value, end: value),
+      key: ValueKey(widget.value),
+      tween: Tween(begin: _oldValue, end: widget.value),
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
       builder: (context, animatedValue, _) {
-        final prefix = isDiscount ? "-₹" : "₹";
-        return Text("$prefix${animatedValue.toStringAsFixed(2)}", style: style);
+        final prefix = widget.isDiscount ? "-₹" : "₹";
+        return Text(
+          "$prefix${animatedValue.toStringAsFixed(2)}",
+          style: widget.style,
+        );
       },
     );
   }
@@ -1486,9 +1545,201 @@ class _ShakeOnTriggerState extends State<_ShakeOnTrigger>
   }
 }
 
+/// ==================== 🆕 Bouncy Tap ====================
+/// Generic press-feedback wrapper: scales the child down slightly on
+/// press-down and springs back on release/cancel. Used for the address
+/// card (subtle press) and the quantity +/- buttons (a slightly stronger
+/// bounce), each via its own `pressScale`.
+class _BouncyTap extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double pressScale;
+
+  const _BouncyTap({
+    required this.child,
+    required this.onTap,
+    this.pressScale = 0.92,
+  });
+
+  @override
+  State<_BouncyTap> createState() => _BouncyTapState();
+}
+
+class _BouncyTapState extends State<_BouncyTap>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 140),
+  );
+  late Animation<double> _scale = Tween<double>(
+    begin: 1.0,
+    end: widget.pressScale,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+
+  @override
+  void didUpdateWidget(covariant _BouncyTap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pressScale != widget.pressScale) {
+      _scale = Tween<double>(
+        begin: 1.0,
+        end: widget.pressScale,
+      ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = widget.onTap == null;
+    return GestureDetector(
+      onTapDown: disabled ? null : (_) => _controller.forward(),
+      onTapUp: disabled
+          ? null
+          : (_) {
+        _controller.reverse();
+        widget.onTap!();
+      },
+      onTapCancel: disabled ? null : () => _controller.reverse(),
+      child: AnimatedBuilder(
+        animation: _scale,
+        builder: (context, child) {
+          return Transform.scale(scale: _scale.value, child: child);
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// ==================== 🆕 Removable Card ====================
+/// Wraps a cart-item card. Instead of removing the item from the cart the
+/// instant the delete icon is tapped, this plays a short slide + fade-out
+/// first, and only then invokes `onRemoveConfirmed` (the actual
+/// `cartController.removeCartItem` call). The card content is supplied via
+/// `builder`, which is handed a `remove` callback to wire up to the delete
+/// icon's `onTap`.
+class _RemovableCard extends StatefulWidget {
+  final Widget Function(VoidCallback remove) builder;
+  final VoidCallback onRemoveConfirmed;
+
+  const _RemovableCard({
+    required this.builder,
+    required this.onRemoveConfirmed,
+  });
+
+  @override
+  State<_RemovableCard> createState() => _RemovableCardState();
+}
+
+class _RemovableCardState extends State<_RemovableCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeIn,
+  );
+  late final Animation<double> _slide = Tween<double>(
+    begin: 0,
+    end: 80,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
+
+  bool _removing = false;
+
+  void _remove() async {
+    if (_removing) return; // guard against double-tap mid-animation
+    _removing = true;
+    await _controller.forward();
+    if (mounted) widget.onRemoveConfirmed();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        return Opacity(
+          opacity: 1 - _fade.value,
+          child: Transform.translate(
+            offset: Offset(_slide.value, 0),
+            child: child,
+          ),
+        );
+      },
+      child: widget.builder(_remove),
+    );
+  }
+}
+
+/// ==================== 🆕 Expanding Ring ====================
+/// A soft ring that continuously expands and fades out from behind the
+/// success checkmark, giving the order-success screen a subtle "pulse of
+/// good news" glow instead of a static icon.
+class _ExpandingRing extends StatefulWidget {
+  final Color color;
+
+  const _ExpandingRing({required this.color});
+
+  @override
+  State<_ExpandingRing> createState() => _ExpandingRingState();
+}
+
+class _ExpandingRingState extends State<_ExpandingRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = _controller.value;
+        return Opacity(
+          opacity: (1 - t).clamp(0.0, 1.0) * 0.4,
+          child: Transform.scale(
+            scale: 1 + t * 0.6,
+            child: Container(
+              height: 130,
+              width: 130,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: widget.color, width: 2),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// ==================== ⭐ Success Pop ====================
 /// The concentric-circle + checkmark on the order-success sheet, scaling
 /// and fading in with a slight bounce the moment the sheet appears.
+/// 🆕 Now sits inside a `Stack` with an `_ExpandingRing` behind it for a
+/// subtle continuous glow/pulse.
 class _SuccessPop extends StatefulWidget {
   final Color primary;
 
@@ -1537,49 +1788,56 @@ class _SuccessPopState extends State<_SuccessPop>
           child: Transform.scale(scale: _scale.value, child: child),
         );
       },
-      child: Container(
-        height: 130,
-        width: 130,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: widget.primary.withOpacity(.15),
-        ),
-        child: Center(
-          child: Container(
-            height: 90,
-            width: 90,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 🆕 Continuous expanding glow ring, behind everything else.
+          _ExpandingRing(color: widget.primary),
+          Container(
+            height: 130,
+            width: 130,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: widget.primary.withOpacity(.25),
+              color: widget.primary.withOpacity(.15),
             ),
             child: Center(
               child: Container(
-                height: 54,
-                width: 54,
+                height: 90,
+                width: 90,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: widget.primary,
+                  color: widget.primary.withOpacity(.25),
                 ),
                 child: Center(
-                  child: AnimatedBuilder(
-                    animation: _controller,
-                    builder: (context, child) {
-                      return Transform.scale(
-                        scale: _checkScale.value,
-                        child: child,
-                      );
-                    },
-                    child: const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 30,
+                  child: Container(
+                    height: 54,
+                    width: 54,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: widget.primary,
+                    ),
+                    child: Center(
+                      child: AnimatedBuilder(
+                        animation: _controller,
+                        builder: (context, child) {
+                          return Transform.scale(
+                            scale: _checkScale.value,
+                            child: child,
+                          );
+                        },
+                        child: const Icon(
+                          Icons.check_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1594,7 +1852,10 @@ class _AnimatedPaymentButton extends StatefulWidget {
   final VoidCallback? onTap;
   final _CheckoutStage stage;
 
-  const _AnimatedPaymentButton({required this.onTap, required this.stage});
+  const _AnimatedPaymentButton({
+    required this.onTap,
+    required this.stage,
+  });
 
   @override
   State<_AnimatedPaymentButton> createState() => _AnimatedPaymentButtonState();

@@ -31,12 +31,19 @@ class _CartScreenState extends State<CartScreen> {
   Map<String, dynamic>? shippingCoupon;
   double discountAmount = 0.0;
 
-  // NEW: tracks cart-item cartIds that are mid "slide out + fade" removal
+  // Tracks cart-item itemIds that are mid "slide out + fade" removal
   // animation, so the underlying data can stay in controller.cartItems
   // just long enough for the exit animation to play before the real
   // removeCartItem() call drops it from the list.
-  // (untyped so it works whether CartItem.cartId is int or String)
-  final Set _removingCartIds = {};
+  //
+  // NOTE: keyed by itemId, not cartId. Locally-added items (before a
+  // server round-trip assigns a real cart_id) all default cartId to 0
+  // via CartItem.fromJson's `json["cart_id"] ?? 0`, so multiple items
+  // could collide on the same cartId — removing one would flag every
+  // item sharing that id as "removing" and fade them all out together.
+  // itemId is guaranteed unique per cart line (see CartController's own
+  // addToCart/increaseQty/decreaseQty, which all key off itemId).
+  final Set _removingItemIds = {};
 
   bool get isCouponApplied => discountCoupon != null || shippingCoupon != null;
 
@@ -208,7 +215,7 @@ class _CartScreenState extends State<CartScreen> {
     });
 
     if (isShippingCoupon) {
-      // NEW: push the free-shipping state into the controller so
+      // Push the free-shipping state into the controller so
       // `CartController.shipping`/`total` (and therefore the amount sent
       // to Razorpay) actually reflect the free-delivery coupon.
       controller.setFreeShipping(true);
@@ -240,7 +247,7 @@ class _CartScreenState extends State<CartScreen> {
     setState(() {
       shippingCoupon = null;
     });
-    // NEW: keep the controller's free-shipping flag in sync so shipping
+    // Keep the controller's free-shipping flag in sync so shipping
     // charges reappear in `total` once FREESHIP is removed.
     controller.setFreeShipping(false);
   }
@@ -253,7 +260,7 @@ class _CartScreenState extends State<CartScreen> {
       couponController.clear();
     });
     controller.resetCoupon();
-    // NEW: also clear the free-shipping flag on a full reset (e.g. Clear Cart).
+    // Also clear the free-shipping flag on a full reset (e.g. Clear Cart).
     controller.setFreeShipping(false);
   }
 
@@ -285,10 +292,10 @@ class _CartScreenState extends State<CartScreen> {
     }
   }
 
-  /// NEW: starts the "slide out + fade" exit animation for a cart item,
-  /// then performs the real removal once the animation finishes.
+  /// Starts the "slide out + fade" exit animation for a cart item, then
+  /// performs the real removal once the animation finishes.
   void _requestRemoveItem(CartItem item) {
-    setState(() => _removingCartIds.add(item.cartId));
+    setState(() => _removingItemIds.add(item.itemId));
   }
 
   void _onRemoveAnimationComplete(CartItem item) {
@@ -296,7 +303,7 @@ class _CartScreenState extends State<CartScreen> {
     _revalidateCoupons();
 
     if (mounted) {
-      setState(() => _removingCartIds.remove(item.cartId));
+      setState(() => _removingItemIds.remove(item.itemId));
     }
   }
 
@@ -484,15 +491,15 @@ class _CartScreenState extends State<CartScreen> {
                                 return const SizedBox.shrink();
                               }
                               final item = controller.cartItems[index];
-                              // ⭐ Fade + Slide Up entrance, ⭐ Slide Out + Fade exit
+                              // Fade + Slide Up entrance, Slide Out + Fade exit
                               return _CartItemCard(
-                                key: ValueKey(item.cartId),
+                                key: ValueKey(item.itemId),
                                 item: item,
                                 index: index,
                                 attributeSpans: _attributeSpans(item),
                                 bulkDiscount: _bulkDiscountForItem(item),
-                                isRemoving: _removingCartIds.contains(
-                                  item.cartId,
+                                isRemoving: _removingItemIds.contains(
+                                  item.itemId,
                                 ),
                                 onIncrease: () {
                                   controller.increaseQty(index);
@@ -667,12 +674,11 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  /// ==================== NEW: required delivery-address section ====================
+  /// ==================== Required delivery-address section ====================
   /// Shows the currently saved AddressData (single shipping address, since
   /// AddressController only ever holds one) or, if none is saved yet, a
   /// clearly-flagged "required" prompt. Tapping either state opens
   /// AddNewAddressScreen so the user can add/change it before checkout.
-  /// ⭐ Scale + Ripple via _PressScaleButton.
   Widget _addressSection() {
     return Obx(() {
       final addr = addressController.address.value;
@@ -819,7 +825,6 @@ class _CartScreenState extends State<CartScreen> {
                 _priceRow("Discount", -discountAmount, isDiscount: true),
               ],
               const Divider(color: Colors.white24, height: 20),
-              // ⭐ Animated Number for the grand total
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -842,7 +847,6 @@ class _CartScreenState extends State<CartScreen> {
               ),
               const SizedBox(height: 20),
 
-              // ⭐ Checkout — Loading → Navigation
               _CheckoutButton(
                 enabled: true,
                 // Runs synchronously, BEFORE the loading spinner shows, so
@@ -871,7 +875,7 @@ class _CartScreenState extends State<CartScreen> {
     });
   }
 
-  /// ⭐ Pop + Fade entrance for applied coupon chips.
+  /// Pop + Fade entrance for applied coupon chips.
   Widget _couponChip(String label, VoidCallback onRemove) {
     return TweenAnimationBuilder<double>(
       key: ValueKey(label),
@@ -927,8 +931,6 @@ class _CartScreenState extends State<CartScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // AnimatedSize lets the chip row's pop-in grow the section
-          // smoothly instead of jumping in height.
           AnimatedSize(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOut,
@@ -1186,7 +1188,6 @@ class _CartScreenState extends State<CartScreen> {
             fontWeight: FontWeight.bold,
           ),
         )
-        // ⭐ Animated Number for subtotal / shipping / discount rows too
             : _AnimatedPriceText(
           value: value,
           isDiscount: isDiscount,
@@ -1201,7 +1202,7 @@ class _CartScreenState extends State<CartScreen> {
   }
 }
 
-/// ==================== ⭐ Animated Number ====================
+/// ==================== Animated Number ====================
 /// Smoothly tweens a price display between its old and new value whenever
 /// `value` changes (qty changes, coupon applied/removed, item removed…).
 class _AnimatedPriceText extends StatelessWidget {
@@ -1233,7 +1234,7 @@ class _AnimatedPriceText extends StatelessWidget {
   }
 }
 
-/// ==================== ⭐ Cart item card: entrance + exit ====================
+/// ==================== Cart item card: entrance + exit ====================
 /// Wraps a single cart row with:
 ///  - Fade + Slide Up on first mount (staggered by index)
 ///  - Scale + Number Pop on the quantity control
@@ -1410,9 +1411,6 @@ class _CartItemCardState extends State<_CartItemCard>
       ),
     );
 
-    // Layer entrance + exit transforms. Both controllers idle at their
-    // "settled" value until actually triggered, so this is cheap when
-    // nothing is animating.
     return AnimatedBuilder(
       animation: Listenable.merge([_entryController, _exitController]),
       builder: (context, child) {
@@ -1546,7 +1544,6 @@ class _CartItemCardState extends State<_CartItemCard>
             mainAxisSize: MainAxisSize.min,
             children: [
               _qtyButton(Icons.remove, widget.onDecrease, enabled: canDecrease),
-              // ⭐ Scale + Number Pop whenever the qty value changes
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: AnimatedSwitcher(
@@ -1597,7 +1594,6 @@ class _CartItemCardState extends State<_CartItemCard>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // ⭐ Animated Number for the per-item price too
         _AnimatedPriceText(
           value: item.discountPrice,
           style: const TextStyle(
@@ -1629,7 +1625,6 @@ class _CartItemCardState extends State<_CartItemCard>
           ),
         ],
         const SizedBox(height: 14),
-        // ⭐ Scale + Ripple, plus triggers the Slide Out + Fade exit
         _PressScaleButton(
           borderRadius: BorderRadius.circular(12),
           onTap: _handleRemoveTap,
@@ -1713,8 +1708,6 @@ class _FlowingChevronsState extends State<_FlowingChevrons>
   static const Color _primary = _CartScreenState.primary;
 
   double _chevronOpacity(double t, double delay) {
-    // Each chevron runs the same 0->1->0 fade+nudge cycle, just phase
-    // shifted by `delay` so they light up one after another.
     final local = (t + delay) % 1.0;
     final rise = (local * 2).clamp(0.0, 1.0);
     final fall = ((local - 0.5) * 2).clamp(0.0, 1.0);
@@ -1724,7 +1717,7 @@ class _FlowingChevronsState extends State<_FlowingChevrons>
 
   double _chevronOffset(double t, double delay) {
     final local = (t + delay) % 1.0;
-    return local * 4; // small rightward nudge, in logical pixels
+    return local * 4;
   }
 
   @override
@@ -1775,7 +1768,7 @@ class _FlowingChevronsState extends State<_FlowingChevrons>
 /// Coupons", the address card, and per-item "Remove") the same tactile,
 /// pressable feel as the gradient CTA buttons elsewhere on this screen.
 /// Keeps the existing ripple via InkWell, just adds a scale animation
-/// around it. (⭐ "Scale + Ripple")
+/// around it.
 class _PressScaleButton extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
@@ -1892,12 +1885,7 @@ class _FlowingArrowState extends State<_FlowingArrow>
   }
 }
 
-/// ==================== ⭐ Checkout: Loading → Navigation ====================
-/// Replaces the plain InkWell CTA with a button that shows a spinner +
-/// "Processing..." the moment it's tapped, then navigates once `onPressed`
-/// resolves. `onPressed` can return early (e.g. missing address) without
-/// ever entering the loading state — it just needs to return a Future.
-/// ==================== ⭐ Checkout: Morph ====================
+/// ==================== Checkout: Loading → Navigation ====================
 /// Proceed To Checkout → ⏳ Processing... → ✓ Ready → navigates.
 /// Three-stage AnimatedSwitcher morph. `onPrepare` (optional) can run real
 /// pre-checkout work; if omitted a short delay stands in so the morph still
@@ -1932,8 +1920,6 @@ class _CheckoutButtonState extends State<_CheckoutButton> {
   Future<void> _handleTap() async {
     if (_stage != _CheckoutStage.idle || !widget.enabled) return;
 
-    // Synchronous validation (e.g. missing-address snackbar) bails out
-    // before the loading state ever shows.
     if (widget.validate != null && !widget.validate!()) return;
 
     setState(() => _stage = _CheckoutStage.loading);

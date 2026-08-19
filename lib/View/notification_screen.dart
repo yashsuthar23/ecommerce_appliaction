@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../Controller/notification_controller.dart';
+import '../Model/notification_model.dart';
+
+
 
 class NotificationScreen extends StatelessWidget {
   const NotificationScreen({super.key});
@@ -9,32 +15,7 @@ class NotificationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<Map<String, dynamic>> notifications = [
-      {
-        "title": "Order Confirmed",
-        "subtitle": "Your order has been placed successfully.",
-        "time": "2 min ago",
-        "icon": Icons.check_circle_outline,
-      },
-      {
-        "title": "Payment Successful",
-        "subtitle": "Payment completed for Smart Watch.",
-        "time": "10 min ago",
-        "icon": Icons.payment,
-      },
-      {
-        "title": "Order Shipped",
-        "subtitle": "Your package is on the way.",
-        "time": "1 hour ago",
-        "icon": Icons.local_shipping_outlined,
-      },
-      {
-        "title": "Special Offer",
-        "subtitle": "Get 40% off on electronics today.",
-        "time": "3 hours ago",
-        "icon": Icons.local_offer_outlined,
-      },
-    ];
+    final notificationController = Get.find<NotificationController>();
 
     return Scaffold(
       body: Container(
@@ -121,191 +102,257 @@ class NotificationScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Stack(
-                          children: [
-                            Container(
-                              height: 48,
-                              width: 48,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(.10),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: Colors.white.withOpacity(.15),
+                        // Bell icon with live unread-count badge
+                        Obx(() {
+                          final count = notificationController.unreadCount;
+                          return Stack(
+                            children: [
+                              Container(
+                                height: 48,
+                                width: 48,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(.10),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(.15),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.notifications_none_rounded,
+                                  color: Colors.white,
                                 ),
                               ),
-                              child: const Icon(
-                                Icons.notifications_none_rounded,
-                                color: Colors.white,
-                              ),
-                            ),
-                            Positioned(
-                              right: 6,
-                              top: 6,
-                              child: Container(
-                                height: 10,
-                                width: 10,
-                                decoration: const BoxDecoration(
-                                  color: Colors.red,
-                                  shape: BoxShape.circle,
+                              if (count > 0)
+                                Positioned(
+                                  right: 6,
+                                  top: 6,
+                                  child: Container(
+                                    height: 10,
+                                    width: 10,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.red,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          );
+                        }),
                       ],
                     ),
                   ),
                   const SizedBox(height: 15),
 
-                  /// Header Banner
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.08),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(.08),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            height: 65,
-                            width: 65,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF1CC7B8), Color(0xFF13A89B)],
-                              ),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: const Icon(
-                              Icons.notifications_active_outlined,
-                              color: Colors.white,
-                              size: 34,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  "Recent Updates",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  "${notifications.length} notifications available",
-                                  style: TextStyle(
-                                    color: Colors.white.withOpacity(.70),
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  /// Notification List
+                  /// List, live-updating from NotificationController
                   Expanded(
-                    child: ListView.builder(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      itemCount: notifications.length,
-                      itemBuilder: (context, index) {
-                        final item = notifications[index];
+                    child: Obx(() {
+                      final notifications =
+                          notificationController.notifications;
 
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(.08),
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(.08),
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Container(
-                                height: 60,
-                                width: 60,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF1CC7B8),
-                                      Color(0xFF13A89B),
-                                    ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                child: Icon(
-                                  item["icon"],
-                                  color: Colors.white,
-                                  size: 30,
+                      return Column(
+                        children: [
+                          /// Header Banner
+                          Padding(
+                            padding:
+                            const EdgeInsets.symmetric(horizontal: 20),
+                            child: Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(.08),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(.08),
                                 ),
                               ),
-                              const SizedBox(width: 15),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
+                              child: Row(
+                                children: [
+                                  Container(
+                                    height: 65,
+                                    width: 65,
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF1CC7B8),
+                                          Color(0xFF13A89B),
+                                        ],
+                                      ),
+                                      borderRadius:
+                                      BorderRadius.circular(18),
+                                    ),
+                                    child: const Icon(
+                                      Icons.notifications_active_outlined,
+                                      color: Colors.white,
+                                      size: 34,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                       children: [
-                                        Expanded(
-                                          child: Text(
-                                            item["title"],
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                            ),
+                                        const Text(
+                                          "Recent Updates",
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
+                                        const SizedBox(height: 4),
                                         Text(
-                                          item["time"],
+                                          "${notifications.length} notifications available",
                                           style: TextStyle(
-                                            color: Colors.white.withOpacity(
-                                              .60,
-                                            ),
-                                            fontSize: 12,
+                                            color: Colors.white
+                                                .withOpacity(.70),
+                                            fontSize: 13,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      item["subtitle"],
-                                      style: TextStyle(
-                                        color: Colors.white.withOpacity(.75),
-                                        fontSize: 13,
-                                        height: 1.5,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+
+                          Expanded(
+                            child: notifications.isEmpty
+                                ? Center(
+                              child: Text(
+                                "No notifications yet",
+                                style: TextStyle(
+                                  color:
+                                  Colors.white.withOpacity(.6),
+                                  fontSize: 15,
                                 ),
                               ),
-                            ],
+                            )
+                                : ListView.builder(
+                              physics:
+                              const BouncingScrollPhysics(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              itemCount: notifications.length,
+                              itemBuilder: (context, index) {
+                                final NotificationModel item =
+                                notifications[index];
+
+                                return Container(
+                                  margin: const EdgeInsets.only(
+                                    bottom: 16,
+                                  ),
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white
+                                        .withOpacity(.08),
+                                    borderRadius:
+                                    BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: Colors.white
+                                          .withOpacity(.08),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        height: 60,
+                                        width: 60,
+                                        decoration: BoxDecoration(
+                                          gradient:
+                                          const LinearGradient(
+                                            colors: [
+                                              Color(0xFF1CC7B8),
+                                              Color(0xFF13A89B),
+                                            ],
+                                          ),
+                                          borderRadius:
+                                          BorderRadius.circular(
+                                            18,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          item.icon,
+                                          color: Colors.white,
+                                          size: 30,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 15),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                          CrossAxisAlignment
+                                              .start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                              MainAxisAlignment
+                                                  .spaceBetween,
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    item.title,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                    TextOverflow
+                                                        .ellipsis,
+                                                    style:
+                                                    const TextStyle(
+                                                      color: Colors
+                                                          .white,
+                                                      fontSize: 16,
+                                                      fontWeight:
+                                                      FontWeight
+                                                          .bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(
+                                                  width: 8,
+                                                ),
+                                                Text(
+                                                  item.timeAgo,
+                                                  style: TextStyle(
+                                                    color: Colors
+                                                        .white
+                                                        .withOpacity(
+                                                      .60,
+                                                    ),
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(
+                                              height: 6,
+                                            ),
+                                            Text(
+                                              item.subtitle,
+                                              style: TextStyle(
+                                                color: Colors.white
+                                                    .withOpacity(
+                                                  .75,
+                                                ),
+                                                fontSize: 13,
+                                                height: 1.5,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
                           ),
-                        );
-                      },
-                    ),
+                        ],
+                      );
+                    }),
                   ),
                 ],
               ),

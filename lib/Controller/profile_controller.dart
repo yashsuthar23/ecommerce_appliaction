@@ -110,12 +110,17 @@ class ProfileController extends GetxController {
     );
 
     if (result["success"] == true) {
+      // Local image ne immediately clear na karo.
+      // Backend new photo URL return karto nathi,
+      // etle local selected image temporary display karishu.
+
       await fetchProfile();
+
       photoVersion.value++;
+
       isLoading.value = false;
       return true;
     }
-
     errorMessage.value = result["message"] ?? "Failed to update profile";
     isLoading.value = false;
 

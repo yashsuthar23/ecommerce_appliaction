@@ -24,13 +24,6 @@ int pseudoReviewCount(int? id) {
   return 25 + ((seed * 13) % 900);
 }
 
-int stockDisplayPercent(int? stock, {int max = 50}) {
-  final value = stock ?? 0;
-  if (value <= 0) return 0;
-  final percent = ((value / max) * 100).round();
-  return percent.clamp(4, 100);
-}
-
 String formatIndianCurrency(num value) {
   final raw = value.toStringAsFixed(0);
   final reversedChars = raw.split('').reversed.toList();
@@ -170,14 +163,13 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   /// Height reserved for each card. Calculated to comfortably fit the
   /// tallest possible card: 132px image + card padding (14+16) + a
   /// 2-line title (~33) + rating row (~20) + price row (~22) +
-  /// free-delivery chip (~16) + stock progress bar (~24) + buy-now
-  /// button (36), plus the gaps between each of those (10+12+12+12+14).
-  /// That totals ~372px — extra buffer added so nothing clips even with
-  /// slightly taller system fonts.
+  /// buy-now button (36), plus the gaps between each of those
+  /// (10+12+14). Free-delivery chip and stock progress bar have been
+  /// removed, so this is shorter than before.
   double _cardExtent(double width) {
-    if (width >= 1000) return 385;
-    if (width >= 680) return 395;
-    return 405;
+    if (width >= 1000) return 330;
+    if (width >= 680) return 340;
+    return 350;
   }
 
   // ---------------------------------------------------------------------
@@ -727,7 +719,6 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
 
     final rating = pseudoRating(product.id);
     final reviews = pseudoReviewCount(product.id);
-    final freeDelivery = price >= 500;
     final isOutOfStock = (stock ?? 0) <= 0;
 
     return GestureDetector(
@@ -781,13 +772,6 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                       _ratingRow(rating, reviews),
                       const SizedBox(height: 12),
                       _priceRow(price, oldPrice, discount),
-                      const SizedBox(height: 12),
-                      if (freeDelivery)
-                        _freeDeliveryChip()
-                      else
-                        const SizedBox(height: 16),
-                      const SizedBox(height: 12),
-                      _stockProgress(stock),
                       const SizedBox(height: 14),
                       _buyNowButton(product, stock),
                     ],
@@ -1036,71 +1020,6 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
     );
   }
 
-  Widget _freeDeliveryChip() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.local_shipping_outlined,
-          size: 13,
-          color: primary.withValues(alpha: 0.9),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          "Free Delivery",
-          style: TextStyle(
-            color: primary.withValues(alpha: 0.9),
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _stockProgress(int? stock) {
-    final value = stock ?? 0;
-    final percent = stockDisplayPercent(stock);
-    final isOutOfStock = value <= 0;
-    final isLow = !isOutOfStock && value <= 10;
-
-    final barColor = isOutOfStock ? Colors.white24 : (isLow ? danger : gold);
-
-    final label = isOutOfStock
-        ? "Out of stock"
-        : (isLow ? "Hurry! Only $value left" : "$value in stock");
-
-    final labelColor = isOutOfStock
-        ? Colors.white.withValues(alpha: 0.45)
-        : (isLow ? danger : Colors.white.withValues(alpha: 0.6));
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            height: 6,
-            child: LinearProgressIndicator(
-              value: isOutOfStock ? 1 : percent / 100,
-              backgroundColor: Colors.white.withValues(alpha: 0.10),
-              valueColor: AlwaysStoppedAnimation(barColor),
-            ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: TextStyle(
-            color: labelColor,
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buyNowButton(Data product, int? stock) {
     final isOutOfStock = (stock ?? 0) <= 0;
 
@@ -1332,20 +1251,39 @@ class FlashSaleSearchDelegate extends SearchDelegate {
   /// Overrides the default (light) search page theme so the app bar,
   /// input text, hint, and icons all match the Flash Sale screen's dark
   /// palette instead of Flutter's stock white search UI.
-  @override
-  ThemeData appBarTheme(BuildContext context) {
+  ///
+  /// NOTE: `appBarTheme(BuildContext)` is the OLD SearchDelegate hook and
+  /// is ignored by current Flutter SDKs — that's why the search page was
+  /// still showing up light/white. `theme(BuildContext)` is the one that
+  /// actually drives the page now, so the override lives there instead.
+  ThemeData _searchTheme(BuildContext context) {
     final base = Theme.of(context);
 
     return base.copyWith(
+      brightness: Brightness.dark,
       scaffoldBackgroundColor: _darkBg,
+      canvasColor: _darkBg,
+      cardColor: _darkBg,
+      dialogBackgroundColor: _darkBg,
       appBarTheme: base.appBarTheme.copyWith(
         backgroundColor: _secondaryBg,
         foregroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         iconTheme: const IconThemeData(color: Colors.white),
+        actionsIconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(color: Colors.white, fontSize: 17),
+      ),
+      iconTheme: const IconThemeData(color: Colors.white),
+      primaryIconTheme: const IconThemeData(color: Colors.white),
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: Colors.white,
+        selectionHandleColor: _primary,
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: InputBorder.none,
+        filled: false,
         hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
       ),
       textTheme: base.textTheme.apply(
@@ -1356,9 +1294,19 @@ class FlashSaleSearchDelegate extends SearchDelegate {
         brightness: Brightness.dark,
         primary: _primary,
         surface: _darkBg,
+        surfaceTint: Colors.transparent,
+        onSurface: Colors.white,
       ),
     );
   }
+
+  // Newer Flutter SDKs call `theme()`; older ones call `appBarTheme()`.
+  // Overriding both keeps the dark styling working either way.
+  @override
+  ThemeData theme(BuildContext context) => _searchTheme(context);
+
+  @override
+  ThemeData appBarTheme(BuildContext context) => _searchTheme(context);
 
   @override
   List<Widget>? buildActions(BuildContext context) {
@@ -1392,9 +1340,17 @@ class FlashSaleSearchDelegate extends SearchDelegate {
   }
 
   Widget _buildList() {
-    final products = controller.productList.where((item) {
+    final trimmedQuery = query.trim();
+
+    // Empty search box used to match every product (name.contains("") is
+    // always true), dumping the whole catalog before the user typed
+    // anything. Show a "start typing" prompt instead until there's a
+    // real query.
+    final products = trimmedQuery.isEmpty
+        ? <Data>[]
+        : controller.productList.where((item) {
       final name = item.name?.toLowerCase() ?? "";
-      return name.contains(query.toLowerCase());
+      return name.contains(trimmedQuery.toLowerCase());
     }).toList();
 
     return DecoratedBox(
@@ -1405,7 +1361,25 @@ class FlashSaleSearchDelegate extends SearchDelegate {
           colors: [_darkBg, _secondaryBg, _tertiaryBg],
         ),
       ),
-      child: products.isEmpty
+      child: trimmedQuery.isEmpty
+          ? Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.search_rounded,
+              size: 40,
+              color: Colors.white.withValues(alpha: 0.35),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              "Search for products",
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+            ),
+          ],
+        ),
+      )
+          : products.isEmpty
           ? Center(
         child: Text(
           "No Product Found",

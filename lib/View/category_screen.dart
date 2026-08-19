@@ -37,12 +37,11 @@ import 'medicine_health_screen.dart';
 import '../Controller/cart_controller.dart';
 import '../Controller/login_controller.dart';
 import '../Controller/register_controller.dart';
-import '../Controller/wallet_controller.dart';
 import '../controller/banner_controller.dart';
 import '../controller/category_controller.dart';
 import '../controller/product_controller.dart';
 import '../Controller/profile_controller.dart';
-import 'wallet_screen.dart';
+
 
 class MenClothingScreen extends StatelessWidget {
   const MenClothingScreen({super.key});
@@ -78,14 +77,16 @@ class HomeGardenScreen extends StatelessWidget {
 }
 
 class CategoryScreen extends StatefulWidget {
-
   final bool isNewRegistration;
+
   const CategoryScreen({super.key, this.isNewRegistration = false});
+
   @override
   State<CategoryScreen> createState() => _CategoryScreenState();
 }
 
-class _CategoryScreenState extends State<CategoryScreen> {
+class _CategoryScreenState extends State<CategoryScreen>
+    with TickerProviderStateMixin {
   static const Color primary = Color(0xFF18C4B8);
   static const Color darkBg = Color(0xFF081C2C);
 
@@ -97,7 +98,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
   // AllCategoriesScreen's banner so both screens crop identically instead of
   // one screen showing more/less of the image. Adjust this single number to
   // match your actual banner image dimensions (e.g. 1200x600 -> 2/1).
-  // yashsuthar40@gmail.com
+
   static const double _bannerAspectRatio = 16 / 9;
 
   int selectedIndex = 0;
@@ -109,7 +110,6 @@ class _CategoryScreenState extends State<CategoryScreen> {
   final FlashSaleController flashSaleController = Get.put(
     FlashSaleController(),
   );
-  final WalletController walletController = Get.put(WalletController());
   final PageController pageController = PageController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -129,14 +129,106 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   List<int> recentlyViewedIds = [];
 
+  // ================= Entrance / ambient animation controllers =================
+  // Fade + slide-up entrance for the whole home feed when the screen opens.
+  late final AnimationController _entranceController;
+  late final Animation<double> _entranceFade;
+  late final Animation<Offset> _entranceSlide;
+
+  // Subtle, slow pulsing scale for the promo banner (never fast/jarring).
+  late final AnimationController _promoPulseController;
+  late final Animation<double> _promoPulseScale;
+
+  // Fade + slide-down entrance for the top bar (logo/welcome text, delivery
+  // location, profile/notification icon) — plays once on open.
+  late final AnimationController _topBarController;
+  late final Animation<double> _topBarFade;
+  late final Animation<Offset> _topBarSlide;
+
+  // Fade + slide transition played whenever the bottom-nav tab changes,
+  // wrapping the IndexedStack so state (scroll position, cart, etc.) in
+  // each tab is preserved while the switch still feels animated.
+  late final AnimationController _tabTransitionController;
+  late final Animation<double> _tabFade;
+  late final Animation<Offset> _tabSlide;
+
+  // Bumped every time the drawer is opened so each drawer item's entrance
+  // animation (fade + slide-in from the left) replays on every open, not
+  // just the first time the widget tree is built.
+  int _drawerOpenTick = 0;
+
   @override
   void initState() {
     super.initState();
     startAutoBannerSlider();
     _loadUserName();
-    walletController.fetchBalance();
+
     _initDeliveryLocation();
     _loadRecentlyViewed();
+
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    _entranceFade = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOut,
+    );
+    _entranceSlide =
+        Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _entranceController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
+    // Kick off just after first frame so it always plays on open.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _entranceController.forward();
+    });
+
+    _promoPulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
+    _promoPulseScale = Tween<double>(begin: 1.0, end: 1.025).animate(
+      CurvedAnimation(parent: _promoPulseController, curve: Curves.easeInOut),
+    );
+
+    _topBarController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _topBarFade = CurvedAnimation(
+      parent: _topBarController,
+      curve: Curves.easeOut,
+    );
+    _topBarSlide =
+        Tween<Offset>(begin: const Offset(0, -0.12), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _topBarController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _topBarController.forward();
+    });
+
+    _tabTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+    _tabFade = CurvedAnimation(
+      parent: _tabTransitionController,
+      curve: Curves.easeOut,
+    );
+    _tabSlide = Tween<Offset>(begin: const Offset(0.04, 0), end: Offset.zero)
+        .animate(
+      CurvedAnimation(
+        parent: _tabTransitionController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    _tabTransitionController.forward();
   }
 
   Future<void> _loadUserName() async {
@@ -153,17 +245,28 @@ class _CategoryScreenState extends State<CategoryScreen> {
   // it immediately so the top bar never looks empty/loading. Then — exactly
   // like Amazon/Flipkart — silently grab a fresh GPS fix in the background
   // and quietly update the label once it resolves, without showing a
-  // spinner over an address that's already on screen. Only when there's
-  // NO cached address yet do we show the "Detecting location..." spinner,
-  // and only then do we fall back to a manual "Select Location" prompt if
-  // detection fails (permission denied, GPS off, no network, etc).
+  // spinner over an address that's already on screen.
+  //
+  // EXCEPTION: right after a login/registration (widget.isNewRegistration
+  // == true) we do NOT trust a cached address, even if one exists. The same
+  // device may have been used by a different account before, so an old
+  // cached location could get shown to the newly logged-in user. In that
+  // case we always show the "Detecting location..." spinner and force a
+  // fresh GPS lookup.
+  //
+  // If detection fails: fall back to the cached address when there is one
+  // (better than nothing), otherwise prompt the user to select manually.
   Future<void> _initDeliveryLocation() async {
     final prefs = await SharedPreferences.getInstance();
     final loc = prefs.getString(_kDeliveryLocationKey);
     final pin = prefs.getString(_kDeliveryPincodeKey);
 
     final hasCached = loc != null && loc.trim().isNotEmpty;
-    if (hasCached) {
+
+    // Only trust the cache instantly when this ISN'T a fresh login.
+    final useCacheImmediately = hasCached && !widget.isNewRegistration;
+
+    if (useCacheImmediately) {
       if (mounted) {
         setState(() {
           deliveryLocation = loc;
@@ -178,12 +281,14 @@ class _CategoryScreenState extends State<CategoryScreen> {
       final result = await LocationHelper.fetchCurrentLocation();
       await _saveDeliveryLocation(result.label, pincode: result.pincode);
     } catch (_) {
-      // No cached address AND detection failed -> ask the user manually.
-      // If we already had a cached address, keep showing it silently;
-      // a background refresh failing (no GPS/network right now) shouldn't
-      // wipe out a perfectly good saved address.
-      if (!hasCached && mounted) {
-        setState(() => deliveryLocation = "Select Location");
+      // Detection failed — fall back to cache if we have one (even for a
+      // fresh login, a stale address beats an empty "Select Location"
+      // prompt), otherwise ask the user to pick manually.
+      if (mounted) {
+        setState(() {
+          deliveryLocation = hasCached ? loc : "Select Location";
+          deliveryPincode = hasCached ? pin : null;
+        });
       }
     } finally {
       if (mounted) setState(() => _isAutoDetectingLocation = false);
@@ -239,11 +344,20 @@ class _CategoryScreenState extends State<CategoryScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _LocationPickerSheet(
-        primary: primary,
-        onLocationSelected: (label, pincode) {
-          _saveDeliveryLocation(label, pincode: pincode);
-        },
+      // Bottom sheet already slides up by default; adding a fade makes the
+      // entrance feel softer instead of an abrupt pop-in.
+      transitionAnimationController: AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 320),
+      ),
+      builder: (_) => FadeTransition(
+        opacity: const AlwaysStoppedAnimation(1.0),
+        child: _LocationPickerSheet(
+          primary: primary,
+          onLocationSelected: (label, pincode) {
+            _saveDeliveryLocation(label, pincode: pincode);
+          },
+        ),
       ),
     );
   }
@@ -274,6 +388,10 @@ class _CategoryScreenState extends State<CategoryScreen> {
   void dispose() {
     timer?.cancel();
     pageController.dispose();
+    _entranceController.dispose();
+    _promoPulseController.dispose();
+    _topBarController.dispose();
+    _tabTransitionController.dispose();
     super.dispose();
   }
 
@@ -292,6 +410,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
       extendBody: true,
       backgroundColor: darkBg,
       drawer: _buildDrawer(),
+      onDrawerChanged: (isOpened) {
+        if (isOpened) setState(() => _drawerOpenTick++);
+      },
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -301,7 +422,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
           ),
         ),
         child: SafeArea(
-          child: IndexedStack(index: selectedIndex, children: pages),
+          child: FadeTransition(
+            opacity: _tabFade,
+            child: SlideTransition(
+              position: _tabSlide,
+              child: IndexedStack(index: selectedIndex, children: pages),
+            ),
+          ),
         ),
       ),
       bottomNavigationBar: _modernBottomNav(),
@@ -321,9 +448,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
                 await bannerController.getBannerData();
                 await categoryController.fetchCategories();
                 await productController.fetchProducts();
-                await walletController.fetchBalance();
                 await _loadRecentlyViewed();
                 startAutoBannerSlider();
+                // Replay the entrance animation so refreshed content feels
+                // freshly delivered instead of a dead swap.
+                _entranceController
+                  ..reset()
+                  ..forward();
               } catch (e) {
                 debugPrint("Refresh Error: $e");
               }
@@ -332,29 +463,35 @@ class _CategoryScreenState extends State<CategoryScreen> {
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  _banner(),
-                  const SizedBox(height: 15),
-                  _sectionTitle(
-                    "Categories",
-                    onTap: () {
-                      Get.to(() => const AllCategoriesScreen());
-                    },
+              child: FadeTransition(
+                opacity: _entranceFade,
+                child: SlideTransition(
+                  position: _entranceSlide,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 16),
+                      _banner(),
+                      const SizedBox(height: 15),
+                      _sectionTitle(
+                        "Categories",
+                        onTap: () {
+                          Get.to(() => const AllCategoriesScreen());
+                        },
+                      ),
+                      _categoryHorizontalRow(),
+                      const SizedBox(height: 24),
+                      _recentlyViewedSection(),
+                      _flashSaleSection(),
+                      const SizedBox(height: 24),
+                      _promoDiscountBanner(),
+                      const SizedBox(height: 24),
+                      _customerFavouriteSection(),
+                      const SizedBox(height: 24),
+                      _popularProductsSection(),
+                      const SizedBox(height: 90),
+                    ],
                   ),
-                  _categoryHorizontalRow(),
-                  const SizedBox(height: 15),
-                  _recentlyViewedSection(),
-                  _flashSaleSection(),
-                  const SizedBox(height: 20),
-                  _promoDiscountBanner(),
-                  const SizedBox(height: 20),
-                  _customerFavouriteSection(),
-                  const SizedBox(height: 20),
-                  _popularProductsSection(),
-                  const SizedBox(height: 90),
-                ],
+                ),
               ),
             ),
           ),
@@ -365,190 +502,203 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   /// ================= TOP APP BAR  =================
   Widget _topBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 25),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF081C2C), Color(0xFF0D3B3B), Color(0xFF16786E)],
-        ),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(35),
-          bottomRight: Radius.circular(35),
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    return FadeTransition(
+      opacity: _topBarFade,
+      child: SlideTransition(
+        position: _topBarSlide,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 25),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF081C2C), Color(0xFF0D3B3B), Color(0xFF16786E)],
+            ),
+            borderRadius: BorderRadius.only(
+              bottomLeft: Radius.circular(35),
+              bottomRight: Radius.circular(35),
+            ),
+          ),
+          child: Column(
             children: [
-              GestureDetector(
-                onTap: () {
-                  _scaffoldKey.currentState?.openDrawer();
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.12),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(.08)),
-                  ),
-                  child: const Icon(Icons.menu_rounded, color: Colors.white),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      userName.isEmpty
-                          ? "Welcome Back 👋"
-                          : (widget.isNewRegistration
-                          ? "Welcome, $userName 👋"
-                          : "Welcome Back, $userName 👋"),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      _scaffoldKey.currentState?.openDrawer();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(.08),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.menu_rounded,
+                        color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      "E-Commerce",
-                      style: TextStyle(
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Text(
+                          userName.isEmpty
+                              ? "Welcome Back 👋"
+                              : (widget.isNewRegistration
+                              ? "Welcome, $userName 👋"
+                              : "Welcome Back, $userName 👋"),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        const Text(
+                          "E-Commerce",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    onTap: () {
+                      Get.to(() => const NotificationScreen());
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(.08),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.notifications_none_rounded,
                         color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // Delivery location selector, above the search bar. Auto-detected
+              // on app open (see _initDeliveryLocation); tapping opens the
+              // Amazon/Flipkart-style bottom sheet to change it manually.
+              GestureDetector(
+                onTap: _openLocationPicker,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_rounded,
+                          color: primary,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          "Deliver to:",
+                          style: TextStyle(color: Colors.white60, fontSize: 13),
+                        ),
+                        const Spacer(),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: Colors.white60,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    // Full address on its own line so it wraps (up to 2 lines)
+                    // instead of being cut off with "..." next to the label —
+                    // e.g. "Bodakdev, Ahmedabad, Gujarat – 380054, India" shows
+                    // in full, same as Amazon/Flipkart.
+                    _isAutoDetectingLocation
+                        ? const Row(
+                      children: [
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.6,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          "Detecting location...",
+                          style: TextStyle(
+                            color: Colors.white60,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    )
+                        : Text(
+                      // deliveryLocation already carries the full
+                      // "Area, City, State – Pincode, Country" label
+                      // built in LocationHelper, shown here in full.
+                      deliveryLocation,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(height: 12),
               GestureDetector(
                 onTap: () {
-                  Get.to(() => const NotificationScreen());
+                  Get.to(() => SearchScreen());
                 },
                 child: Container(
-                  padding: const EdgeInsets.all(12),
+                  height: 58,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.12),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(.08)),
+                    color: Colors.white.withOpacity(.10),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white.withOpacity(.12)),
                   ),
-                  child: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: Colors.white,
+                  child: const Row(
+                    children: [
+                      Icon(Icons.search, color: Colors.white70),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          "Search products...",
+                          style: TextStyle(color: Colors.white70, fontSize: 15),
+                        ),
+                      ),
+                      Icon(Icons.mic_none_rounded, color: Colors.white70),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          // Delivery location selector, above the search bar. Auto-detected
-          // on app open (see _initDeliveryLocation); tapping opens the
-          // Amazon/Flipkart-style bottom sheet to change it manually.
-          GestureDetector(
-            onTap: _openLocationPicker,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_rounded,
-                      color: primary,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      "Deliver to:",
-                      style: TextStyle(color: Colors.white60, fontSize: 13),
-                    ),
-                    const Spacer(),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: Colors.white60,
-                      size: 18,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                // Full address on its own line so it wraps (up to 2 lines)
-                // instead of being cut off with "..." next to the label —
-                // e.g. "Bodakdev, Ahmedabad, Gujarat – 380054, India" shows
-                // in full, same as Amazon/Flipkart.
-                _isAutoDetectingLocation
-                    ? const Row(
-                        children: [
-                          SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.6,
-                              color: Colors.white70,
-                            ),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            "Detecting location...",
-                            style: TextStyle(
-                              color: Colors.white60,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        // deliveryLocation already carries the full
-                        // "Area, City, State – Pincode, Country" label
-                        // built in LocationHelper, shown here in full.
-                        deliveryLocation,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          height: 1.3,
-                        ),
-                      ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          GestureDetector(
-            onTap: () {
-              Get.to(() => SearchScreen());
-            },
-            child: Container(
-              height: 58,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.10),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white.withOpacity(.12)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.search, color: Colors.white70),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      "Search products...",
-                      style: TextStyle(color: Colors.white70, fontSize: 15),
-                    ),
-                  ),
-                  Icon(Icons.tune_rounded, color: Colors.white70),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -669,7 +819,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(
               sliders.length,
-              (index) => AnimatedContainer(
+                  (index) => AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 height: 8,
@@ -686,35 +836,159 @@ class _CategoryScreenState extends State<CategoryScreen> {
     });
   }
 
-  /// ================= SECTION Title =================
+  /// ================= SECTION Title (top-level, non-card sections) =================
   Widget _sectionTitle(String title, {VoidCallback? onTap}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
       child: Row(
         children: [
           Expanded(
             child: Text(
               title,
               style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
                 color: Colors.white,
               ),
             ),
           ),
-          TextButton(
-            onPressed: onTap,
-            child: const Text(
-              "View All",
-              style: TextStyle(
-                color: primary,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
+          if (onTap != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
+              onPressed: onTap,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text(
+                    "View All",
+                    style: TextStyle(
+                      color: primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  SizedBox(width: 2),
+                  Icon(Icons.chevron_right_rounded, color: primary, size: 16),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// ================= SECTION HEADER (inside card wrapper) =================
+  /// One consistent header style — icon chip + title (+ optional subtitle
+  /// tag like the flash-sale countdown) on the left, a "View All"/action
+  /// link on the right. Used by every horizontal-card section so Flash
+  /// Sale, Customer Favourites, Popular Products and Recently Viewed all
+  /// read as the same design system instead of four slightly different ones.
+  Widget _cardSectionHeader({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    Widget? tag,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 12, 14),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: iconColor.withOpacity(.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.1,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                if (tag != null) ...[const SizedBox(width: 8), tag],
+              ],
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: onAction,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  actionLabel,
+                  style: const TextStyle(
+                    color: primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: primary,
+                  size: 16,
+                ),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// ================= SHARED SECTION CARD WRAPPER =================
+  /// Same border/background treatment as the bottom nav bar, reused across
+  /// every horizontal section (Flash Sale, Customer Favourites, Popular
+  /// Products, Recently Viewed) so they all look visually consistent.
+  Widget _sectionCardWrapper({required Widget child}) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.only(top: 18, bottom: 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF0B2734).withOpacity(0.92),
+            const Color(0xFF0B2734).withOpacity(0.72),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withOpacity(0.10), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.22),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: child,
     );
   }
 
@@ -755,48 +1029,51 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
             final categoryColorInfo = getCategoryTheme(category.name);
 
-            return GestureDetector(
-              onTap: () {
-                Get.to(() => getCategoryScreen(category.name));
-              },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    height: 64,
-                    width: 64,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.06),
-                      border: Border.all(
-                        color: Colors.white.withOpacity(0.03),
-                        width: 1,
+            return _FadeScaleIn(
+              index: index,
+              child: GestureDetector(
+                onTap: () {
+                  Get.to(() => getCategoryScreen(category.name));
+                },
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      height: 64,
+                      width: 64,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: categoryColorInfo.color.withOpacity(0.14),
+                        border: Border.all(
+                          color: categoryColorInfo.color.withOpacity(0.28),
+                          width: 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          categoryColorInfo.icon,
+                          color: categoryColorInfo.color,
+                          size: 26,
+                        ),
                       ),
                     ),
-                    child: Center(
-                      child: Icon(
-                        categoryColorInfo.icon,
-                        color: categoryColorInfo.color,
-                        size: 26,
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: 75,
+                      child: Text(
+                        getShortCategoryName(category.name),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.85),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: 75,
-                    child: Text(
-                      getShortCategoryName(category.name),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -806,83 +1083,77 @@ class _CategoryScreenState extends State<CategoryScreen> {
   }
 
   /// =================  FLASH SALE SECTION WITH TIMER =================
+
   Widget _flashSaleSection() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              const Text(
-                "Flash Sale",
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+    return _sectionCardWrapper(
+      child: Column(
+        children: [
+          _cardSectionHeader(
+            icon: Icons.bolt_rounded,
+            iconColor: const Color(0xFFFF5252),
+            title: "Flash Sale",
+            tag: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.redAccent,
+                borderRadius: BorderRadius.circular(8),
               ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Obx(
-                  () => Text(
-                    flashSaleController.formattedTime,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
+              child: Obx(
+                    () => Text(
+                  flashSaleController.formattedTime,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => Get.to(() => const FlashSaleProductScreen()),
-                child: const Text("See All", style: TextStyle(color: primary)),
-              ),
-            ],
+            ),
+            actionLabel: "See All",
+            onAction: () => Get.to(() => const FlashSaleProductScreen()),
           ),
-        ),
-        SizedBox(height: 10),
-        SizedBox(
-          height: 320,
-          child: Obx(() {
-            if (productController.isLoading.value) {
-              return const Center(
-                child: CircularProgressIndicator(color: primary),
-              );
-            }
-            final flashProducts = productController.productList
-                .where(
-                  (e) =>
-                      e.isType?.toLowerCase() == "best" &&
-                      (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
-                )
-                .toList();
+          SizedBox(
+            height: 320,
+            child: Obx(() {
+              if (productController.isLoading.value) {
+                return const Center(
+                  child: CircularProgressIndicator(color: primary),
+                );
+              }
+              final flashProducts = productController.productList
+                  .where(
+                    (e) =>
+                e.isType?.toLowerCase() == "best" &&
+                    (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
+              )
+                  .toList();
 
-            final products = flashProducts.isNotEmpty
-                ? flashProducts.take(5).toList()
-                : productController.productList
-                      .where(
-                        (e) => (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
-                      )
-                      .take(5)
-                      .toList();
-            return ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: products.length,
-              itemBuilder: (context, index) =>
-                  _horizontalProductCard(products[index], showSaleBadge: true),
-            );
-          }),
-        ),
-      ],
+              final products = flashProducts.isNotEmpty
+                  ? flashProducts.take(5).toList()
+                  : productController.productList
+                  .where(
+                    (e) =>
+                (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
+              )
+                  .take(5)
+                  .toList();
+              return ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: products.length,
+                itemBuilder: (context, index) => _FadeSlideIn(
+                  index: index,
+                  child: _horizontalProductCard(
+                    products[index],
+                    showSaleBadge: true,
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
     );
   }
 
@@ -890,68 +1161,76 @@ class _CategoryScreenState extends State<CategoryScreen> {
   Widget _promoDiscountBanner() {
     return GestureDetector(
       onTap: () => Get.to(() => const OffersScreen()),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFFE91E63), Color(0xFFFF5252)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+      child: AnimatedBuilder(
+        animation: _promoPulseScale,
+        builder: (context, child) =>
+            Transform.scale(scale: _promoPulseScale.value, child: child),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFFE91E63), Color(0xFFFF5252)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.red.withOpacity(0.28),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.red.withOpacity(0.2),
-              blurRadius: 15,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "BIG FASHION WEEK!",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1,
+          child: Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "BIG FASHION WEEK!",
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 5),
-                  Text(
-                    "Get Flat 50% OFF\non Clothes & More",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      height: 1.2,
+                    SizedBox(height: 5),
+                    Text(
+                      "Get Flat 50% OFF\non Clothes & More",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: const Text(
-                "Claim Now",
-                style: TextStyle(
-                  color: Colors.redAccent,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
+                  ],
                 ),
               ),
-            ),
-          ],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Text(
+                  "Claim Now",
+                  style: TextStyle(
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -959,94 +1238,53 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   /// ================= CUSTOMER FAVOURITE  =================
   Widget _customerFavouriteSection() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  "Customer Favourites",
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: primary,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Get.to(() => AllProductsScreen()),
-                child: const Text(
-                  "View All",
-                  style: TextStyle(
-                    color: primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ],
+    return _sectionCardWrapper(
+      child: Column(
+        children: [
+          _cardSectionHeader(
+            icon: Icons.favorite_rounded,
+            iconColor: const Color(0xFFE91E63),
+            title: "Customer Favourites",
+            actionLabel: "View All",
+            onAction: () => Get.to(() => AllProductsScreen()),
           ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 320,
-          child: Obx(() {
-            if (productController.isLoading.value) {
-              return const Center(
-                child: CircularProgressIndicator(color: primary),
+          SizedBox(
+            height: 320,
+            child: Obx(() {
+              if (productController.isLoading.value) {
+                return const Center(
+                  child: CircularProgressIndicator(color: primary),
+                );
+              }
+              final products = productController.productList.take(10).toList();
+              return ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: products.length,
+                itemBuilder: (context, index) => _FadeSlideIn(
+                  index: index,
+                  child: _horizontalProductCard(products[index]),
+                ),
               );
-            }
-            final products = productController.productList.take(10).toList();
-            return ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: products.length,
-              itemBuilder: (context, index) =>
-                  _horizontalProductCard(products[index]),
-            );
-          }),
-        ),
-      ],
+            }),
+          ),
+        ],
+      ),
     );
   }
 
   /// ================= POPULAR PRODUCTS =================
   Widget _popularProductsSection() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
+    return _sectionCardWrapper(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    "Popular Products",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: primary,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Get.to(() => AllPopProduct()),
-                  child: const Text(
-                    "View All",
-                    style: TextStyle(
-                      color: primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          _cardSectionHeader(
+            icon: Icons.local_fire_department_rounded,
+            iconColor: const Color(0xFFFF9F43),
+            title: "Popular Products",
+            actionLabel: "View All",
+            onAction: () => Get.to(() => AllPopProduct()),
           ),
-          const SizedBox(height: 10),
           SizedBox(
             height: 320,
             child: Obx(() {
@@ -1062,8 +1300,10 @@ class _CategoryScreenState extends State<CategoryScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: products.length,
-                itemBuilder: (context, index) =>
-                    _horizontalProductCard(products[index]),
+                itemBuilder: (context, index) => _FadeSlideIn(
+                  index: index,
+                  child: _horizontalProductCard(products[index]),
+                ),
               );
             }),
           ),
@@ -1073,10 +1313,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
   }
 
   /// ================= RECENTLY VIEWED =================
-  /// Sits above Flash Sale in the home feed. Heading styled to match the
-  /// other primary-colored section headers (Customer Favourites, Popular
-  /// Products) instead of the plain white `_sectionTitle`. Includes a
-  /// "Clear" action since there's no dedicated "View All" screen for this.
+  /// Sits above Flash Sale in the home feed. Uses the same shared header
+  /// (`_cardSectionHeader`) as every other section, with a "Clear" action
+  /// in place of "View All" since there's no dedicated list screen for it.
   Widget _recentlyViewedSection() {
     if (recentlyViewedIds.isEmpty) return const SizedBox.shrink();
 
@@ -1096,46 +1335,32 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
       return Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
+          _sectionCardWrapper(
+            child: Column(
               children: [
-                const Expanded(
-                  child: Text(
-                    "Recently Viewed",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: primary,
-                    ),
-                  ),
+                _cardSectionHeader(
+                  icon: Icons.history_rounded,
+                  iconColor: primary,
+                  title: "Recently Viewed",
+                  actionLabel: "Clear",
+                  onAction: _clearRecentlyViewed,
                 ),
-                TextButton(
-                  onPressed: _clearRecentlyViewed,
-                  child: const Text(
-                    "Clear",
-                    style: TextStyle(
-                      color: primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
+                SizedBox(
+                  height: 320,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: products.length,
+                    itemBuilder: (context, index) => _FadeSlideIn(
+                      index: index,
+                      child: _horizontalProductCard(products[index]),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 320,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: products.length,
-              itemBuilder: (context, index) =>
-                  _horizontalProductCard(products[index]),
-            ),
-          ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
         ],
       );
     });
@@ -1243,12 +1468,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
   Widget _horizontalProductCard(Data product, {bool showSaleBadge = false}) {
     final previousPrice = product.previousPrice ?? 0;
     final discountPrice = product.discountPrice ?? 0;
+    final inStock = (product.stock ?? 0) > 0;
 
     final int discountPercent = previousPrice > 0
         ? (((previousPrice - discountPrice) / previousPrice) * 100).round()
         : 0;
 
-    return GestureDetector(
+    return _PressScale(
       onTap: () async {
         if ((product.id ?? 0) == 0) return;
 
@@ -1262,14 +1488,14 @@ class _CategoryScreenState extends State<CategoryScreen> {
         width: 190,
         margin: const EdgeInsets.only(right: 16),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.08),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white.withOpacity(.10)),
+          color: const Color(0xFF0F2E3B),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
           boxShadow: [
             BoxShadow(
-              color: primary.withOpacity(.15),
-              blurRadius: 15,
-              spreadRadius: 1,
+              color: Colors.black.withOpacity(0.25),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -1278,40 +1504,49 @@ class _CategoryScreenState extends State<CategoryScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 160,
-                  width: double.infinity,
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(22),
+                  ),
+                  child: SizedBox(
+                    height: 150,
+                    width: double.infinity,
                     child: Image.network(
                       product.photo ?? "",
                       key: ValueKey('product_thumb_${product.id}'),
                       fit: BoxFit.cover,
                       loadingBuilder: (context, child, progress) {
                         if (progress == null) return child;
-                        return const Center(
-                          child: CircularProgressIndicator(color: primary),
+                        return Container(
+                          color: Colors.white.withOpacity(0.04),
+                          child: const Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: primary,
+                              ),
+                            ),
+                          ),
                         );
                       },
                       errorBuilder: (_, __, ___) => Container(
-                        color: Colors.white10,
+                        color: Colors.white.withOpacity(0.04),
                         child: const Center(
                           child: Icon(
-                            Icons.image_not_supported,
-                            color: Colors.white54,
-                            size: 40,
+                            Icons.image_not_supported_outlined,
+                            color: Colors.white30,
+                            size: 36,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1321,62 +1556,58 @@ class _CategoryScreenState extends State<CategoryScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            height: 1.3,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
                           ),
                         ),
-
                         const Spacer(),
-
+                        RichText(
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                text: "₹${discountPrice.toStringAsFixed(0)}",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              if (previousPrice > discountPrice)
+                                TextSpan(
+                                  text:
+                                  "  ₹${previousPrice.toStringAsFixed(0)}",
+                                  style: const TextStyle(
+                                    color: Colors.white38,
+                                    fontSize: 12,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  RichText(
-                                    text: TextSpan(
-                                      children: [
-                                        TextSpan(
-                                          text:
-                                              "₹${discountPrice.toStringAsFixed(0)}",
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        if (previousPrice > discountPrice)
-                                          TextSpan(
-                                            text:
-                                                "  ₹${previousPrice.toStringAsFixed(0)}",
-                                            style: const TextStyle(
-                                              color: Colors.white54,
-                                              fontSize: 13,
-                                              decoration:
-                                                  TextDecoration.lineThrough,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    (product.stock ?? 0) > 0
-                                        ? "In Stock"
-                                        : "Out of Stock",
-                                    style: TextStyle(
-                                      color: (product.stock ?? 0) > 0
-                                          ? Colors.greenAccent
-                                          : Colors.redAccent,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: inStock
+                                    ? Colors.greenAccent
+                                    : Colors.redAccent,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              inStock ? "In Stock" : "Out of Stock",
+                              style: TextStyle(
+                                color: inStock
+                                    ? Colors.greenAccent
+                                    : Colors.redAccent,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -1387,13 +1618,12 @@ class _CategoryScreenState extends State<CategoryScreen> {
                 ),
               ],
             ),
-
             if (showSaleBadge &&
                 previousPrice > discountPrice &&
                 discountPercent > 0)
               Positioned(
-                top: 12,
-                left: 12,
+                top: 10,
+                left: 10,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -1402,6 +1632,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
                   decoration: BoxDecoration(
                     color: Colors.red,
                     borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.red.withOpacity(0.4),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Text(
                     "-$discountPercent% OFF",
@@ -1423,44 +1660,57 @@ class _CategoryScreenState extends State<CategoryScreen> {
   Widget _modernBottomNav() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(.30),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
+      child: AnimatedBuilder(
+        animation: _promoPulseController,
+        builder: (context, child) {
+          final t = _promoPulseController.value;
+
+          return Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(40),
+              boxShadow: [
+                BoxShadow(
+                  color: primary.withOpacity(0.12 + (0.18 * t)),
+                  blurRadius: 20 + (10 * t),
+                  spreadRadius: 1 + (2 * t),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(40),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
             child: Container(
               height: 80,
               decoration: BoxDecoration(
-                color: const Color(0xFF0B2734).withOpacity(0.75),
                 borderRadius: BorderRadius.circular(40),
+                color: const Color(0xFF0B2734).withOpacity(0.92),
+
+                // ✨ Animated outer border
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.12),
-                  width: 1,
+                  color: Color.lerp(
+                    Colors.white.withOpacity(0.10),
+                    primary.withOpacity(0.65),
+                    t,
+                  )!,
+                  width: 1.5,
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _navItem(Icons.home_rounded, "Home", 0),
-                  _navItem(Icons.search_rounded, "Search", 1),
-                  _navItem(Icons.shopping_cart_rounded, "Cart", 2),
-                  _navItem(Icons.shopping_bag_outlined, "Orders", 3),
-                  _navItem(Icons.person_rounded, "Profile", 4),
-                ],
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(40),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _navItem(Icons.home_rounded, "Home", 0),
+                      _navItem(Icons.search_rounded, "Search", 1),
+                      _navItem(Icons.shopping_cart_rounded, "Cart", 2),
+                      _navItem(Icons.shopping_bag_outlined, "Orders", 3),
+                      _navItem(Icons.person_rounded, "Profile", 4),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -1469,7 +1719,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
     final bool isSelected = selectedIndex == index;
 
     return GestureDetector(
-      onTap: () => setState(() => selectedIndex = index),
+      onTap: () {
+        if (selectedIndex == index) return;
+        setState(() => selectedIndex = index);
+        _tabTransitionController
+          ..reset()
+          ..forward();
+      },
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 250),
@@ -1483,61 +1739,73 @@ class _CategoryScreenState extends State<CategoryScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            index == 2
-                ? Obx(() {
-                    final count = cartController.totalCount.value;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          Icons.shopping_cart_rounded,
-                          color: isSelected ? primary : Colors.white60,
-                          size: 24,
-                        ),
-                        if (count > 0)
-                          Positioned(
-                            right: -8,
-                            top: -8,
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              constraints: const BoxConstraints(
-                                minWidth: 18,
-                                minHeight: 18,
-                              ),
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  count.toString(),
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+            AnimatedScale(
+              scale: isSelected ? 1.18 : 1.0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutBack,
+              child: index == 2
+                  ? Obx(() {
+                final count = cartController.totalCount.value;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(
+                      Icons.shopping_cart_rounded,
+                      color: isSelected ? primary : Colors.white60,
+                      size: 24,
+                    ),
+                    if (count > 0)
+                      Positioned(
+                        right: -8,
+                        top: -8,
+                        child: _CartBadgePop(
+                          count: count,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(
+                              minWidth: 18,
+                              minHeight: 18,
+                            ),
+                            decoration: const BoxDecoration(
+                              color: Colors.red,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                count.toString(),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
                           ),
-                      ],
-                    );
-                  })
-                : Icon(
-                    icon,
-                    color: isSelected ? primary : Colors.white60,
-                    size: 24,
-                  ),
+                        ),
+                      ),
+                  ],
+                );
+              })
+                  : Icon(
+                icon,
+                color: isSelected ? primary : Colors.white60,
+                size: 24,
+              ),
+            ),
             if (isSelected) ...[
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: primary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
+              AnimatedOpacity(
+                opacity: isSelected ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: primary,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ],
@@ -1549,6 +1817,59 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   /// ================= NAVIGATION  MENU DRAWER =================
   Widget _buildDrawer() {
+    // Built as a plain list first, then wrapped item-by-item with a
+    // staggered fade + slide-from-left entrance below — keyed on
+    // _drawerOpenTick so the whole sequence replays every time the drawer
+    // is opened, not just the first time it's built.
+    final items = <Widget>[
+      _drawerTile(
+        Icons.home_outlined,
+        "Home",
+            () => setState(() => selectedIndex = 0),
+      ),
+      _drawerTile(
+        Icons.shopping_bag_outlined,
+        "My Orders",
+            () => setState(() => selectedIndex = 3),
+      ),
+      _drawerTile(
+        Icons.favorite_border_rounded,
+        "Wishlist",
+            () => Get.to(() => WishlistScreen()),
+      ),
+      _drawerTile(
+        Icons.local_offer_outlined,
+        "Offers",
+            () => Get.to(() => const OffersScreen()),
+      ),
+      _drawerTile(
+        Icons.location_on_outlined,
+        "Addresses",
+            () => Get.to(() => AddressScreen()),
+      ),
+      _drawerTile(
+        Icons.support_agent_rounded,
+        "Customer Support",
+            () => Get.to(() => const CustomerSupportScreen()),
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16.0),
+        child: Divider(color: Colors.white10),
+      ),
+      _drawerTile(Icons.logout_rounded, "Logout", () async {
+        try {
+          final SharedPreferences prefs = await SharedPreferences.getInstance();
+          await prefs.clear();
+          await Get.delete<LoginController>(force: true);
+          await Get.delete<RegisterController>(force: true);
+          Get.offAll(() => const LoginPage(isLogin: true));
+        } catch (e) {
+          print("❌ Logout Error: $e");
+          Get.offAll(() => const LoginPage(isLogin: true));
+        }
+      }, iconColor: Colors.redAccent),
+    ];
+
     return Drawer(
       backgroundColor: darkBg,
       child: Column(
@@ -1557,56 +1878,14 @@ class _CategoryScreenState extends State<CategoryScreen> {
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
-              children: [
-                _drawerTile(
-                  Icons.home_outlined,
-                  "Home",
-                  () => setState(() => selectedIndex = 0),
+              children: List.generate(
+                items.length,
+                    (i) => _FadeSlideRightIn(
+                  key: ValueKey('drawer-$_drawerOpenTick-$i'),
+                  index: i,
+                  child: items[i],
                 ),
-                _walletDrawerTile(),
-                _drawerTile(
-                  Icons.shopping_bag_outlined,
-                  "My Orders",
-                  () => setState(() => selectedIndex = 3),
-                ),
-                _drawerTile(
-                  Icons.favorite_border_rounded,
-                  "Wishlist",
-                  () => Get.to(() => WishlistScreen()),
-                ),
-                _drawerTile(
-                  Icons.local_offer_outlined,
-                  "Offers",
-                  () => Get.to(() => const OffersScreen()),
-                ),
-                _drawerTile(
-                  Icons.location_on_outlined,
-                  "Addresses",
-                  () => Get.to(() => AddressScreen()),
-                ),
-                _drawerTile(
-                  Icons.support_agent_rounded,
-                  "Customer Support",
-                  () => Get.to(() => const CustomerSupportScreen()),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Divider(color: Colors.white10),
-                ),
-                _drawerTile(Icons.logout_rounded, "Logout", () async {
-                  try {
-                    final SharedPreferences prefs =
-                        await SharedPreferences.getInstance();
-                    await prefs.clear();
-                    await Get.delete<LoginController>(force: true);
-                    await Get.delete<RegisterController>(force: true);
-                    Get.offAll(() => const LoginPage(isLogin: true));
-                  } catch (e) {
-                    print("❌ Logout Error: $e");
-                    Get.offAll(() => const LoginPage(isLogin: true));
-                  }
-                }, iconColor: Colors.redAccent),
-              ],
+              ),
             ),
           ),
         ],
@@ -1614,63 +1893,13 @@ class _CategoryScreenState extends State<CategoryScreen> {
     );
   }
 
-  /// My Wallet — a drawer tile with a live balance badge on the right.
-  Widget _walletDrawerTile() {
-    return ListTile(
-      leading: const Icon(
-        Icons.account_balance_wallet_rounded,
-        color: Colors.white70,
-      ),
-      title: const Text(
-        "My Wallet",
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      trailing: Obx(() {
-        if (walletController.isLoading.value &&
-            walletController.balance.value == 0) {
-          return const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.5,
-              color: Colors.white54,
-            ),
-          );
-        }
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: primary.withOpacity(.15),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: primary.withOpacity(.4)),
-          ),
-          child: Text(
-            "₹${walletController.balance.value.toStringAsFixed(0)}",
-            style: const TextStyle(
-              color: primary,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        );
-      }),
-      onTap: () {
-        Navigator.pop(context);
-        Get.to(() => const WalletScreen());
-      },
-    );
-  }
 
   Widget _drawerTile(
-    IconData icon,
-    String title,
-    VoidCallback onTap, {
-    Color iconColor = Colors.white70,
-  }) {
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+        Color iconColor = Colors.white70,
+      }) {
     return ListTile(
       leading: Icon(icon, color: iconColor),
       title: Text(
@@ -1694,6 +1923,231 @@ class _CategoryThemeData {
   final Color color;
 
   const _CategoryThemeData(this.icon, this.color);
+}
+
+/// ================= Reusable entrance animation widgets =================
+
+/// Fades and slides a child in from the side, with a small per-index delay
+/// so lists of cards (Flash Sale, Customer Favourites, Popular Products,
+/// Recently Viewed) appear one after another instead of all at once.
+class _FadeSlideIn extends StatefulWidget {
+  final Widget child;
+  final int index;
+  final Duration baseDelay;
+
+  const _FadeSlideIn({
+    required this.child,
+    this.index = 0,
+    this.baseDelay = const Duration(milliseconds: 70),
+  });
+
+  @override
+  State<_FadeSlideIn> createState() => _FadeSlideInState();
+}
+
+class _FadeSlideInState extends State<_FadeSlideIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 450),
+    );
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _slide = Tween<Offset>(
+      begin: const Offset(0.18, 0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+
+    final delay = widget.baseDelay * widget.index;
+    Future.delayed(delay, () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
+  }
+}
+
+/// Fades and scales a child in (used for the category icons row) with a
+/// slight bounce so each icon "pops" into place as the row appears.
+class _FadeScaleIn extends StatefulWidget {
+  final Widget child;
+  final int index;
+
+  const _FadeScaleIn({required this.child, this.index = 0});
+
+  @override
+  State<_FadeScaleIn> createState() => _FadeScaleInState();
+}
+
+class _FadeScaleInState extends State<_FadeScaleIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _scale = Tween<double>(
+      begin: 0.7,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
+
+    Future.delayed(Duration(milliseconds: 45 * widget.index), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: ScaleTransition(scale: _scale, child: widget.child),
+    );
+  }
+}
+
+/// Small "pop" (scale bounce) played whenever the cart badge's count
+/// changes, e.g. going from 1 -> 2 -> 3 items.
+class _CartBadgePop extends StatelessWidget {
+  final int count;
+  final Widget child;
+
+  const _CartBadgePop({required this.count, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<int>(count),
+      tween: Tween<double>(begin: 0.4, end: 1.0),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.elasticOut,
+      builder: (context, scale, c) => Transform.scale(scale: scale, child: c),
+      child: child,
+    );
+  }
+}
+
+/// Small "press" feedback: scales the child down slightly while held and
+/// springs back on release, then fires [onTap]. Used on product cards so
+/// tapping feels responsive instead of a flat, instant navigation.
+class _PressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final double pressedScale;
+
+  const _PressScale({
+    required this.child,
+    required this.onTap,
+    this.pressedScale = 0.96,
+  });
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Fades and slides a child in from the left — used for the drawer's menu
+/// items so they cascade into view one after another when the drawer opens.
+class _FadeSlideRightIn extends StatefulWidget {
+  final Widget child;
+  final int index;
+
+  const _FadeSlideRightIn({super.key, required this.child, this.index = 0});
+
+  @override
+  State<_FadeSlideRightIn> createState() => _FadeSlideRightInState();
+}
+
+class _FadeSlideRightInState extends State<_FadeSlideRightIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _slide = Tween<Offset>(
+      begin: const Offset(-0.25, 0),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+
+    Future.delayed(Duration(milliseconds: 45 * widget.index), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(position: _slide, child: widget.child),
+    );
+  }
 }
 
 /// ================= Location resolving (shared) =================
@@ -1722,17 +2176,17 @@ class LocationHelper {
   static String _cleanAdminName(String s) {
     return s
         .replaceAll(
-          RegExp(
-            // No leading \b here on purpose: Nominatim sometimes glues these
-            // suffixes straight onto the name with no space at all (e.g.
-            // "SabarmatiTaluka"), so a leading word-boundary check would
-            // never match. A trailing \b is kept since these always sit at
-            // the end of the name.
-            r'(Taluka|Tehsil|Tahsil|District|Mandal)\b',
-            caseSensitive: false,
-          ),
-          '',
-        )
+      RegExp(
+        // No leading \b here on purpose: Nominatim sometimes glues these
+        // suffixes straight onto the name with no space at all (e.g.
+        // "SabarmatiTaluka"), so a leading word-boundary check would
+        // never match. A trailing \b is kept since these always sit at
+        // the end of the name.
+        r'(Taluka|Tehsil|Tahsil|District|Mandal)\b',
+        caseSensitive: false,
+      ),
+      '',
+    )
         .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
   }
@@ -1904,7 +2358,7 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
     }
     _debounce = Timer(
       const Duration(milliseconds: 500),
-      () => _searchLocation(query),
+          () => _searchLocation(query),
     );
   }
 
@@ -2028,17 +2482,17 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                   children: [
                     _isFetchingCurrent
                         ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: widget.primary,
-                            ),
-                          )
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: widget.primary,
+                      ),
+                    )
                         : Icon(
-                            Icons.my_location_rounded,
-                            color: widget.primary,
-                          ),
+                      Icons.my_location_rounded,
+                      color: widget.primary,
+                    ),
                     const SizedBox(width: 12),
                     Text(
                       _isFetchingCurrent
@@ -2117,16 +2571,16 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                 prefixIcon: const Icon(Icons.search, color: Colors.white54),
                 suffixIcon: _isSearching
                     ? const Padding(
-                        padding: EdgeInsets.all(14),
-                        child: SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white54,
-                          ),
-                        ),
-                      )
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white54,
+                    ),
+                  ),
+                )
                     : null,
                 filled: true,
                 fillColor: Colors.white.withOpacity(.08),
@@ -2143,7 +2597,7 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                 shrinkWrap: true,
                 itemCount: _results.length,
                 separatorBuilder: (_, __) =>
-                    const Divider(color: Colors.white12, height: 1),
+                const Divider(color: Colors.white12, height: 1),
                 itemBuilder: (context, index) {
                   final item = _results[index];
                   return ListTile(
@@ -2244,25 +2698,25 @@ class UserDrawerHeader extends StatelessWidget {
                       height: 90,
                       child: photoUrl != null
                           ? Image.network(
-                              photoUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                color: primary.withOpacity(.2),
-                                child: Icon(
-                                  Icons.person,
-                                  size: 40,
-                                  color: primary,
-                                ),
-                              ),
-                            )
+                        photoUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: primary.withOpacity(.2),
+                          child: Icon(
+                            Icons.person,
+                            size: 40,
+                            color: primary,
+                          ),
+                        ),
+                      )
                           : Container(
-                              color: primary.withOpacity(.2),
-                              child: Icon(
-                                Icons.person,
-                                size: 40,
-                                color: primary,
-                              ),
-                            ),
+                        color: primary.withOpacity(.2),
+                        child: Icon(
+                          Icons.person,
+                          size: 40,
+                          color: primary,
+                        ),
+                      ),
                     ),
                   ),
                 ),

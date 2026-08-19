@@ -1,4 +1,3 @@
-
 class OrderModel {
   OrderModel({required this.status, required this.data});
 
@@ -10,10 +9,10 @@ class OrderModel {
       status: json["status"],
       data: json["data"] is List
           ? List<Datum>.from(
-              (json["data"] as List).map(
-                (x) => Datum.fromJson(x as Map<String, dynamic>),
-              ),
-            )
+        (json["data"] as List).map(
+              (x) => Datum.fromJson(x as Map<String, dynamic>),
+        ),
+      )
           : [],
     );
   }
@@ -41,6 +40,7 @@ class Datum {
     required this.updatedAt,
     required this.statePrice,
     required this.orderState,
+    this.walletAmount, // 🆕
   });
 
   final int? id;
@@ -63,6 +63,12 @@ class Datum {
   final DateTime? updatedAt;
   final int? statePrice;
   final OrderState? orderState;
+
+  // 🆕 How much of this order was paid using the user's wallet balance.
+  // Backend key assumed to be "wallet_amount" — adjust to match your API
+  // if it uses a different key (e.g. "wallet_redeemed", "wallet_used").
+  // Null/absent is treated as "no wallet used" everywhere this is read.
+  final double? walletAmount;
 
   factory Datum.fromJson(Map<String, dynamic> json) {
     return Datum(
@@ -96,6 +102,11 @@ class Datum {
       statePrice: json["state_price"],
       orderState: json["state"] is Map<String, dynamic>
           ? OrderState.fromJson(json["state"])
+          : null,
+      // 🆕 Accepts either a numeric or string value from the API
+      // (mirrors how `discount` is handled loosely elsewhere).
+      walletAmount: json["wallet_amount"] != null
+          ? double.tryParse(json["wallet_amount"].toString())
           : null,
     );
   }
@@ -189,8 +200,8 @@ class CartItem {
     return CartItem(
       optionsId: json["options_id"] is List
           ? List<int>.from(
-              json["options_id"]!.map((x) => int.tryParse(x.toString()) ?? 0),
-            )
+        json["options_id"]!.map((x) => int.tryParse(x.toString()) ?? 0),
+      )
           : [],
       attribute: json["attribute"] is Map<String, dynamic>
           ? Attribute.fromJson(json["attribute"])
@@ -234,8 +245,8 @@ class Attribute {
           : [],
       optionPrice: json["option_price"] is List
           ? List<int>.from(
-              json["option_price"]!.map((x) => int.tryParse(x.toString()) ?? 0),
-            )
+        json["option_price"]!.map((x) => int.tryParse(x.toString()) ?? 0),
+      )
           : [],
     );
   }

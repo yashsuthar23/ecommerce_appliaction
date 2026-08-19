@@ -52,6 +52,16 @@ class _SearchScreenState extends State<SearchScreen>
   // _speech.initialize() to resolve each time.
   bool _speechAvailable = false;
 
+  // Live recognized text shown inline in the search bar area while the
+  // user is speaking.
+  final ValueNotifier<String> _liveVoiceText = ValueNotifier<String>('');
+
+  // If the user hasn't said anything within this window after tapping the
+  // mic, listening auto-closes instead of waiting out the full
+  // listenFor/pauseFor duration. Cancelled as soon as any speech comes in.
+  Timer? _noSpeechTimer;
+  static const Duration _noSpeechTimeout = Duration(seconds: 3);
+
   // ---- Animation: search bar fade + slide down on load ----
   late final AnimationController _headerAnimController;
   late final Animation<double> _headerFade;
@@ -99,6 +109,12 @@ class _SearchScreenState extends State<SearchScreen>
       duration: const Duration(milliseconds: 800),
     )..repeat(reverse: true);
 
+    // Search bar focus glow: repaint the bar whenever focus changes so the
+    // border/shadow can animate smoothly between focused/unfocused states.
+    searchFocus.addListener(() {
+      if (mounted) setState(() {});
+    });
+
     // Pre-warm the speech recognizer once when the screen loads, so the
     // first (and every) mic tap doesn't have to wait on initialize().
     _initSpeech();
@@ -111,6 +127,8 @@ class _SearchScreenState extends State<SearchScreen>
 
   @override
   void dispose() {
+    _liveVoiceText.dispose();
+    _noSpeechTimer?.cancel();
     _debounce?.cancel();
     searchTextController.dispose();
     searchFocus.dispose();
@@ -187,12 +205,13 @@ class _SearchScreenState extends State<SearchScreen>
   //    initState (`_initSpeech`), and flipping `_isListening = true`
   //    immediately on tap — before the locale lookup / listen() call — so
   //    the UI reacts instantly.
-  // 3) NEW: added an Amazon/Flipkart-style "Listening..." bottom sheet
-  //    (pulsing ripple rings + live recognized text + auto-close) instead
-  //    of just tinting the mic icon. All listening-stop paths (final
-  //    result, status callback, manual stop, error, sheet dismissed by
-  //    the user) now funnel through `_finishListening` so the sheet and
-  //    the recognizer always stay in sync.
+  // 3) An Amazon/Flipkart-style "Listening..." bottom sheet was tried, but
+  //    that pattern doesn't fit this layout — the listening state now
+  //    renders INLINE, directly in place of the search bar / chip row,
+  //    instead of as a modal. `_liveVoiceText` feeds the inline live
+  //    transcript, and every stop-path (final result, status callback,
+  //    manual stop, error) funnels through `_finishListening` so the
+  //    inline UI and the recognizer always stay in sync.
 
   /// Initializes the speech recognizer once (called from initState).
   Future<void> _initSpeech() async {
@@ -200,9 +219,7 @@ class _SearchScreenState extends State<SearchScreen>
       onStatus: (status) {
         if (status == 'done' || status == 'notListening') {
           if (mounted && _isListening) {
-            _finishListening(
-              search: true,
-            ); // CHANGED — was inline setState + search
+            _finishListening(search: true);
           }
         }
       },
@@ -241,8 +258,10 @@ class _SearchScreenState extends State<SearchScreen>
       }
     }
 
-    // Immediately show mic listening animation
+    // Immediately show mic listening animation (renders inline, see
+    // _listeningBar() in build())
     setState(() => _isListening = true);
+    _liveVoiceText.value = '';
 
     String? localeId;
 
@@ -256,32 +275,59 @@ class _SearchScreenState extends State<SearchScreen>
     _speech.listen(
       localeId: localeId,
       listenFor: const Duration(seconds: 30),
-      pauseFor: const Duration(seconds: 5),
+      pauseFor: const Duration(seconds: 2),
+      // 5s -> 2s, faster finalize
       listenOptions: stt.SpeechListenOptions(
         partialResults: true,
         cancelOnError: true,
         listenMode: stt.ListenMode.search,
       ),
       onResult: (result) {
-        searchTextController.text = result.recognizedWords;
+        _noSpeechTimer?.cancel();
 
+        searchTextController.text = result.recognizedWords;
         searchTextController.selection = TextSelection.fromPosition(
           TextPosition(offset: searchTextController.text.length),
         );
+        _liveVoiceText.value = result.recognizedWords;
+
+        // Fire search immediately on every partial result (debounced),
+        // instead of waiting for finalResult/pauseFor silence.
+        final text = result.recognizedWords.trim();
+        if (text.isNotEmpty) {
+          _debounce?.cancel();
+          _debounce = Timer(const Duration(milliseconds: 250), () {
+            searchController.searchProduct(text);
+            setState(() => hasSearched = true);
+          });
+        }
 
         if (result.finalResult) {
           _finishListening(search: true);
         }
       },
     );
+
+    // Auto-close if the user hasn't said anything within _noSpeechTimeout,
+    // instead of sitting there listening for the full 30s/5s window.
+    _noSpeechTimer?.cancel();
+    _noSpeechTimer = Timer(_noSpeechTimeout, () {
+      if (!mounted || !_isListening) return;
+      if (_liveVoiceText.value.trim().isEmpty) {
+        _speech.stop();
+        _finishListening(search: false);
+      }
+    });
   }
 
   /// Called when listening ends, from any path (final result, status
-  /// callback, manual stop, or sheet dismissed by the user). Closes the
-  /// listening sheet (after a brief pause so the user sees the final
-  /// recognized text, like Amazon does) and fires the search.
+  /// callback, manual stop, or error). Flips `_isListening` off — which
+  /// collapses the inline listening bar back into the normal search bar
+  /// state — and fires the search with whatever was recognized.
   Future<void> _finishListening({required bool search}) async {
     if (!mounted) return;
+    _noSpeechTimer?.cancel();
+    _debounce?.cancel();
     setState(() => _isListening = false);
 
     final spoken = searchTextController.text.trim();
@@ -312,6 +358,26 @@ class _SearchScreenState extends State<SearchScreen>
     });
   }
 
+  /// Small helper so both bottom sheets (Filter + Sort) get a consistent
+  /// slide-up + fade-in entrance instead of the flat default slide.
+  Widget _fadeInSheet({required Widget child}) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, c) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 24),
+            child: c,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+
   // =========================================================
   // FILTER BOTTOM SHEET
   // =========================================================
@@ -329,223 +395,227 @@ class _SearchScreenState extends State<SearchScreen>
       builder: (_) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            return Container(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 12,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 28,
-              ),
-              decoration: const BoxDecoration(
-                color: darkBg,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(.25),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "Filters",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
+            return _fadeInSheet(
+              child: Container(
+                padding: EdgeInsets.only(
+                  left: 20,
+                  right: 20,
+                  top: 12,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 28,
+                ),
+                decoration: const BoxDecoration(
+                  color: darkBg,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 16),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(.25),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        GestureDetector(
-                          onTap: () {
-                            setSheetState(() {
-                              tempRange = const RangeValues(0, 100000);
-                              tempRating = 0;
-                            });
-                          },
-                          child: const Text(
-                            "Clear All",
-                            style: TextStyle(
-                              color: primaryColor,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // ---- Price Range ----
-                    const Text(
-                      "Price Range",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withOpacity(.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
-                            "Selected Range",
+                            "Filters",
                             style: TextStyle(
-                              color: Colors.white54,
-                              fontSize: 12,
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          Text(
-                            "₹${tempRange.start.toInt()} - ₹${tempRange.end.toInt()}",
-                            style: const TextStyle(
-                              color: primaryColor,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                          GestureDetector(
+                            onTap: () {
+                              setSheetState(() {
+                                tempRange = const RangeValues(0, 100000);
+                                tempRating = 0;
+                              });
+                            },
+                            child: const Text(
+                              "Clear All",
+                              style: TextStyle(
+                                color: primaryColor,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 10,
-                        ),
-                        overlayShape: const RoundSliderOverlayShape(
-                          overlayRadius: 18,
-                        ),
-                        trackHeight: 3,
-                      ),
-                      child: RangeSlider(
-                        values: tempRange,
-                        min: 0,
-                        max: 100000,
-                        divisions: 100,
-                        activeColor: primaryColor,
-                        inactiveColor: Colors.white.withOpacity(.15),
-                        labels: RangeLabels(
-                          "₹${tempRange.start.toInt()}",
-                          "₹${tempRange.end.toInt()}",
-                        ),
-                        onChanged: (values) =>
-                            setSheetState(() => tempRange = values),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
+                      const SizedBox(height: 24),
 
-                    // ---- Minimum Rating: 2x2 grid ----
-                    const Text(
-                      "Minimum Rating",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                      // ---- Price Range ----
+                      const Text(
+                        "Price Range",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    GridView.count(
-                      crossAxisCount: 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: 2.8,
-                      children: [4.0, 3.0, 2.0, 1.0].map((rating) {
-                        final isSelected = tempRating == rating;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            setSheetState(() {
-                              tempRating = isSelected ? 0 : rating;
-                            });
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? primaryColor
-                                  : Colors.white.withOpacity(.10),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isSelected
-                                    ? primaryColor
-                                    : Colors.white.withOpacity(.15),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: primaryColor.withOpacity(.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              "Selected Range",
+                              style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 12,
                               ),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.star_rounded,
-                                  color: Colors.amber,
-                                  size: 16,
+                            Text(
+                              "₹${tempRange.start.toInt()} - ₹${tempRange.end.toInt()}",
+                              style: const TextStyle(
+                                color: primaryColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 10,
+                          ),
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 18,
+                          ),
+                          trackHeight: 3,
+                        ),
+                        child: RangeSlider(
+                          values: tempRange,
+                          min: 0,
+                          max: 100000,
+                          divisions: 100,
+                          activeColor: primaryColor,
+                          inactiveColor: Colors.white.withOpacity(.15),
+                          labels: RangeLabels(
+                            "₹${tempRange.start.toInt()}",
+                            "₹${tempRange.end.toInt()}",
+                          ),
+                          onChanged: (values) =>
+                              setSheetState(() => tempRange = values),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // ---- Minimum Rating: 2x2 grid ----
+                      const Text(
+                        "Minimum Rating",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 2.8,
+                        children: [4.0, 3.0, 2.0, 1.0].map((rating) {
+                          final isSelected = tempRating == rating;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              setSheetState(() {
+                                tempRating = isSelected ? 0 : rating;
+                              });
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOut,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? primaryColor
+                                    : Colors.white.withOpacity(.10),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? primaryColor
+                                      : Colors.white.withOpacity(.15),
                                 ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  "${rating.toInt()} & up",
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    color: Colors.amber,
+                                    size: 16,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    "${rating.toInt()} & up",
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 28),
+
+                      // ---- Apply Button ----
+                      SizedBox(
+                        width: double.infinity,
+                        height: 56,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 28),
-
-                    // ---- Apply Button ----
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            priceRange = tempRange;
-                            minRating = tempRating;
-                          });
-                          Get.back();
-                        },
-                        child: const Text(
-                          "Apply Filters",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                          onPressed: () {
+                            setState(() {
+                              priceRange = tempRange;
+                              minRating = tempRating;
+                            });
+                            Get.back();
+                          },
+                          child: const Text(
+                            "Apply Filters",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -564,88 +634,95 @@ class _SearchScreenState extends State<SearchScreen>
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          decoration: const BoxDecoration(
-            color: darkBg,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.25),
-                    borderRadius: BorderRadius.circular(10),
+        return _fadeInSheet(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            decoration: const BoxDecoration(
+              color: darkBg,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(.25),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
-              ),
-              const Text(
-                "Sort By",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                const Text(
+                  "Sort By",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              ...(() {
-                const options = [
-                  "Relevance",
-                  "Price: Low to High",
-                  "Price: High to Low",
-                ];
-                final widgets = <Widget>[];
-                for (var i = 0; i < options.length; i++) {
-                  final option = options[i];
-                  final isSelected = selectedSort == option;
-                  widgets.add(
-                    InkWell(
-                      onTap: () {
-                        setState(() => selectedSort = option);
-                        Get.back();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          children: [
-                            Icon(
-                              isSelected
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_off,
-                              color: isSelected ? primaryColor : Colors.white38,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              option,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: isSelected
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
+                const SizedBox(height: 6),
+                ...(() {
+                  const options = [
+                    "Relevance",
+                    "Price: Low to High",
+                    "Price: High to Low",
+                  ];
+                  final widgets = <Widget>[];
+                  for (var i = 0; i < options.length; i++) {
+                    final option = options[i];
+                    final isSelected = selectedSort == option;
+                    widgets.add(
+                      InkWell(
+                        onTap: () {
+                          setState(() => selectedSort = option);
+                          Get.back();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isSelected
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_off,
+                                color: isSelected
+                                    ? primaryColor
+                                    : Colors.white38,
+                                size: 20,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 12),
+                              Text(
+                                option,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                  if (i != options.length - 1) {
-                    widgets.add(
-                      Divider(color: Colors.white.withOpacity(.08), height: 1),
                     );
+                    if (i != options.length - 1) {
+                      widgets.add(
+                        Divider(
+                          color: Colors.white.withOpacity(.08),
+                          height: 1,
+                        ),
+                      );
+                    }
                   }
-                }
-                return widgets;
-              })(),
-            ],
+                  return widgets;
+                })(),
+              ],
+            ),
           ),
         );
       },
@@ -720,7 +797,7 @@ class _SearchScreenState extends State<SearchScreen>
                 ),
               ),
 
-              // ---- Search bar with mic + camera (fade + slide down on load) ----
+              // Replace the "search bar with mic + camera" Padding block in build() with this:
               FadeTransition(
                 opacity: _headerFade,
                 child: SlideTransition(
@@ -728,110 +805,82 @@ class _SearchScreenState extends State<SearchScreen>
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      height: 58,
+                      height: 55,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.12),
-                        borderRadius: BorderRadius.circular(20),
+                        color: Colors.white.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: Colors.white.withOpacity(.15),
+                          color: _isListening
+                              ? primaryColor.withOpacity(0.6)
+                              : (searchFocus.hasFocus
+                                    ? primaryColor.withOpacity(0.6)
+                                    : Colors.white.withOpacity(0.08)),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.search, color: Colors.white70),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: searchTextController,
-                              focusNode: searchFocus,
-                              autofocus: widget.initialQuery == null,
-                              style: const TextStyle(color: Colors.white),
-                              textInputAction: TextInputAction.search,
-                              onChanged: _onQueryChanged,
-                              onSubmitted: (_) => _searchProduct(),
-                              decoration: const InputDecoration(
-                                hintText:
-                                    "Search for products, brands and more",
-                                hintStyle: TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 13,
-                                ),
-                                border: InputBorder.none,
-                              ),
-                            ),
+                      child: TextField(
+                        controller: searchTextController,
+                        focusNode: searchFocus,
+                        autofocus: widget.initialQuery == null,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                        ),
+                        textAlignVertical: TextAlignVertical.center,
+                        textInputAction: TextInputAction.search,
+                        onChanged: _onQueryChanged,
+                        onSubmitted: (_) => _searchProduct(),
+                        decoration: InputDecoration(
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 16,
                           ),
-                          if (query.isNotEmpty)
-                            GestureDetector(
-                              onTap: _clearQuery,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 6),
-                                child: Icon(
-                                  Icons.close,
-                                  color: Colors.white54,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                          // Voice search — pulses while actively listening
-                          GestureDetector(
-                            onTap: _toggleListening,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: AnimatedBuilder(
-                                animation: _micPulseController,
-                                builder: (context, child) {
-                                  final scale = _isListening
-                                      ? 1.0 + (_micPulseController.value * 0.3)
-                                      : 1.0;
-                                  final glow = _isListening
-                                      ? _micPulseController.value * 0.35
-                                      : 0.0;
-                                  return Transform.scale(
-                                    scale: scale,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: _isListening
-                                            ? primaryColor.withOpacity(glow)
-                                            : Colors.transparent,
-                                      ),
-                                      padding: const EdgeInsets.all(4),
-                                      child: child,
-                                    ),
-                                  );
-                                },
-                                child: Icon(
-                                  _isListening ? Icons.mic : Icons.mic_none,
-                                  color: _isListening
-                                      ? primaryColor
-                                      : Colors.white70,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
+                          border: InputBorder.none,
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: searchFocus.hasFocus
+                                ? primaryColor
+                                : Colors.white70,
+                            size: 24,
                           ),
-
-                          GestureDetector(
-                            onTap: () => _searchProduct(),
-                            child: Container(
-                              height: 40,
-                              width: 40,
-                              margin: const EdgeInsets.only(left: 6),
-                              decoration: BoxDecoration(
-                                color: primaryColor,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(
-                                Icons.arrow_forward,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
+                          hintText: _isListening
+                              ? (_liveVoiceText.value.isEmpty
+                                    ? "Listening..."
+                                    : _liveVoiceText.value)
+                              : "Search for products, brands and more",
+                          hintStyle: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 14,
                           ),
-                        ],
+                          suffixIcon: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (query.isNotEmpty)
+                                IconButton(
+                                  splashRadius: 18,
+                                  icon: const Icon(
+                                    Icons.close,
+                                    color: Colors.white60,
+                                    size: 20,
+                                  ),
+                                  onPressed: _clearQuery,
+                                ),
+                              IconButton(
+                                icon: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 200),
+                                  child: Icon(
+                                    _isListening
+                                        ? Icons.mic_rounded
+                                        : Icons.mic_none_rounded,
+                                    key: ValueKey(_isListening),
+                                    color: _isListening
+                                        ? primaryColor
+                                        : Colors.white70,
+                                  ),
+                                ),
+                                onPressed: _toggleListening,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -839,53 +888,80 @@ class _SearchScreenState extends State<SearchScreen>
               ),
               const SizedBox(height: 12),
 
-              // ---- Filter / Sort chip row ----
-              if (hasSearched)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _AnimatedActionChip(
-                          icon: Icons.tune,
-                          label: "Filter",
-                          active: filtersActive,
-                          primaryColor: primaryColor,
-                          onTap: _openFilterSheet,
+              // ---- Filter / Sort chip row: slides + fades in once results
+              // are showing, instead of popping into the layout. ----
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position:
+                        Tween<Offset>(
+                          begin: const Offset(0, -0.2),
+                          end: Offset.zero,
+                        ).animate(
+                          CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                          ),
                         ),
-                        const SizedBox(width: 10),
-                        _AnimatedActionChip(
-                          icon: Icons.swap_vert,
-                          label: sortActive ? selectedSort : "Sort",
-                          active: sortActive,
-                          primaryColor: primaryColor,
-                          onTap: _openSortSheet,
-                        ),
-                        if (filtersActive) ...[
-                          const SizedBox(width: 10),
-                          GestureDetector(
-                            onTap: _resetFilters,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              child: const Text(
-                                "Reset",
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 13,
-                                ),
+                    child: child,
+                  ),
+                ),
+                child: hasSearched
+                    ? Column(
+                        key: const ValueKey('filter-sort-row'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _AnimatedActionChip(
+                                    icon: Icons.tune,
+                                    label: "Filter",
+                                    active: filtersActive,
+                                    primaryColor: primaryColor,
+                                    onTap: _openFilterSheet,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _AnimatedActionChip(
+                                    icon: Icons.swap_vert,
+                                    label: sortActive ? selectedSort : "Sort",
+                                    active: sortActive,
+                                    primaryColor: primaryColor,
+                                    onTap: _openSortSheet,
+                                  ),
+                                  if (filtersActive) ...[
+                                    const SizedBox(width: 10),
+                                    GestureDetector(
+                                      onTap: _resetFilters,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 10,
+                                        ),
+                                        child: const Text(
+                                          "Reset",
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ),
+                          const SizedBox(height: 10),
                         ],
-                      ],
-                    ),
-                  ),
-                ),
-              if (hasSearched) const SizedBox(height: 10),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('filter-sort-empty')),
+              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -900,6 +976,76 @@ class _SearchScreenState extends State<SearchScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// Inline "Listening..." content that swaps in for the normal search row,
+  /// directly inside the search bar — no modal/bottom sheet. Shows a
+  /// pulsing mic, the live recognized text, and a tap-to-stop button.
+  Widget _listeningBarRow() {
+    return Row(
+      key: const ValueKey('listening-row'),
+      children: [
+        AnimatedBuilder(
+          animation: _micPulseController,
+          builder: (context, child) {
+            final scale = 1.0 + (_micPulseController.value * 0.25);
+            return Transform.scale(scale: scale, child: child);
+          },
+          child: Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: primaryColor,
+              boxShadow: [
+                BoxShadow(
+                  color: primaryColor.withOpacity(.5),
+                  blurRadius: 10,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: const Icon(Icons.mic, color: Colors.white, size: 15),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: ValueListenableBuilder<String>(
+            valueListenable: _liveVoiceText,
+            builder: (context, text, _) {
+              return Text(
+                text.isEmpty ? "Listening... speak now" : text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: text.isEmpty ? Colors.white60 : Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: text.isEmpty
+                      ? FontWeight.normal
+                      : FontWeight.w500,
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: _toggleListening,
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(.12),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.stop_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -987,36 +1133,41 @@ class _SearchScreenState extends State<SearchScreen>
           Wrap(
             spacing: 10,
             runSpacing: 10,
-            children: trendingSearches.map((term) {
-              return GestureDetector(
-                onTap: () => _searchProduct(term),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withOpacity(.15),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: primaryColor.withOpacity(.4)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.local_fire_department,
-                        color: primaryColor,
-                        size: 15,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        term,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
+            children: trendingSearches.asMap().entries.map((entry) {
+              final index = entry.key;
+              final term = entry.value;
+              return _AnimatedTrendingChip(
+                index: index,
+                child: GestureDetector(
+                  onTap: () => _searchProduct(term),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(.15),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: primaryColor.withOpacity(.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.local_fire_department,
+                          color: primaryColor,
+                          size: 15,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          term,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1156,34 +1307,50 @@ class _SearchScreenState extends State<SearchScreen>
         );
       }
 
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              "Showing ${filteredList.length} of $totalCount products",
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 20),
-              itemCount: filteredList.length,
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 200,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-                mainAxisExtent: 218,
+      // Key changes whenever the underlying result set changes (new query,
+      // sort, price range, or rating filter) so AnimatedSwitcher can
+      // cross-fade the old grid out and the new grid in.
+      final resultsKey = ValueKey(
+        '${searchTextController.text}_${filteredList.length}_'
+        '${selectedSort}_${priceRange.start}_${priceRange.end}_$minRating',
+      );
+
+      return AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) =>
+            FadeTransition(opacity: animation, child: child),
+        child: Column(
+          key: resultsKey,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                "Showing ${filteredList.length} of $totalCount products",
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
               ),
-              itemBuilder: (context, index) {
-                final SearchProduct product = filteredList[index];
-                return _productCard(product, index);
-              },
             ),
-          ),
-        ],
+            Expanded(
+              child: GridView.builder(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 20),
+                itemCount: filteredList.length,
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 200,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 14,
+                  mainAxisExtent: 218,
+                ),
+                itemBuilder: (context, index) {
+                  final SearchProduct product = filteredList[index];
+                  return _productCard(product, index);
+                },
+              ),
+            ),
+          ],
+        ),
       );
     });
   }
@@ -1438,6 +1605,48 @@ class _AnimatedActionChipState extends State<_AnimatedActionChip> {
 }
 
 // =========================================================
+// Trending search chip wrapper: staggered fade + scale-in
+// entrance (each chip pops in slightly after the previous one).
+// =========================================================
+class _AnimatedTrendingChip extends StatefulWidget {
+  final Widget child;
+  final int index;
+
+  const _AnimatedTrendingChip({required this.child, required this.index});
+
+  @override
+  State<_AnimatedTrendingChip> createState() => _AnimatedTrendingChipState();
+}
+
+class _AnimatedTrendingChipState extends State<_AnimatedTrendingChip> {
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final delay = Duration(milliseconds: 60 * widget.index);
+    Future.delayed(delay, () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedScale(
+      scale: _visible ? 1.0 : 0.7,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutBack,
+      child: AnimatedOpacity(
+        opacity: _visible ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+// =========================================================
 // Animated product card wrapper: staggered fade + slide-up
 // entrance, plus scale on tap.
 // =========================================================
@@ -1497,184 +1706,6 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard> {
             child: widget.child,
           ),
         ),
-      ),
-    );
-  }
-}
-
-// =========================================================
-// "Listening..." bottom sheet with pulsing ripple rings
-// around the mic, live recognized text, and a stop button.
-// Modeled after Amazon/Flipkart-style voice search overlays.
-// =========================================================
-class _VoiceListeningSheet extends StatefulWidget {
-  final Color primaryColor;
-  final Color darkBg;
-  final ValueNotifier<String> liveText;
-  final VoidCallback onStop;
-
-  const _VoiceListeningSheet({
-    required this.primaryColor,
-    required this.darkBg,
-    required this.liveText,
-    required this.onStop,
-  });
-
-  @override
-  State<_VoiceListeningSheet> createState() => _VoiceListeningSheetState();
-}
-
-class _VoiceListeningSheetState extends State<_VoiceListeningSheet>
-    with TickerProviderStateMixin {
-  late final AnimationController _rippleController;
-
-  @override
-  void initState() {
-    super.initState();
-    _rippleController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _rippleController.dispose();
-    super.dispose();
-  }
-
-  Widget _ripple(double delayFraction) {
-    final t = (_rippleController.value + delayFraction) % 1.0;
-    final scale = 0.55 + t * 0.9;
-    final opacity = (1 - t).clamp(0.0, 1.0) * 0.5;
-    return Opacity(
-      opacity: opacity,
-      child: Transform.scale(
-        scale: scale,
-        child: Container(
-          width: 84,
-          height: 84,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: widget.primaryColor, width: 2),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 40),
-      decoration: BoxDecoration(
-        color: widget.darkBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: Colors.white.withOpacity(.08))),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 24),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(.25),
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          SizedBox(
-            width: 160,
-            height: 160,
-            child: AnimatedBuilder(
-              animation: _rippleController,
-              builder: (context, child) {
-                return Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    _ripple(0.0),
-                    _ripple(0.33),
-                    _ripple(0.66),
-                    child!,
-                  ],
-                );
-              },
-              child: Container(
-                width: 84,
-                height: 84,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: widget.primaryColor,
-                  boxShadow: [
-                    BoxShadow(
-                      color: widget.primaryColor.withOpacity(.5),
-                      blurRadius: 20,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.mic, color: Colors.white, size: 36),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            "Listening...",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ValueListenableBuilder<String>(
-            valueListenable: widget.liveText,
-            builder: (context, text, _) {
-              return Text(
-                text.isEmpty ? "Speak now, we're listening" : text,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: text.isEmpty ? Colors.white54 : Colors.white70,
-                  fontSize: 14,
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 28),
-          GestureDetector(
-            onTap: widget.onStop,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.10),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: Colors.white.withOpacity(.15)),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.stop_circle_outlined,
-                    color: Colors.white70,
-                    size: 18,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    "Tap to stop",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

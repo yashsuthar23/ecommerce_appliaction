@@ -84,6 +84,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   // pop animation below (see _PopOnChange).
   int _wishlistPulseTick = 0;
 
+  // 🆕 Key so the AppBar share icon can trigger its own bounce animation
+  // from the onPressed handler below (see _BounceIcon).
+  final GlobalKey<_BounceIconState> _shareIconKey =
+      GlobalKey<_BounceIconState>();
+
   // Add To Cart / Buy Now button morph state (idle -> loading -> success).
   _CartButtonState _addToCartState = _CartButtonState.idle;
   _CartButtonState _buyNowState = _CartButtonState.idle;
@@ -175,6 +180,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       await controller.fetchProductDetail(widget.productId);
       await relatedController.fetchRelatedProducts(widget.productId);
       _startAutoImageSlider();
+
+      // 🆕 If this product is already in the cart, pre-select its attributes
+      // so the quantity selector reflects the real cart qty instead of
+      // resetting to 1 on every fresh screen instance.
+      _syncSelectedAttributesFromCart();
     });
   }
 
@@ -342,7 +352,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   /// success morph animation on the bottom bar button.
   /// ---------------------------------------------------------------------
   Future<void> _handleAddToCartTap() async {
-    if (_addToCartState != _CartButtonState.idle) return;
+    if (_addToCartState == _CartButtonState.loading) return;
 
     final added = _addToCart(requireAttributes: false);
     if (!added) return;
@@ -351,7 +361,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     await Future.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
 
-    setState(() => _addToCartState = _CartButtonState.success);
+    setState(() => _addToCartState = _CartButtonState.idle); // 🆕 back to idle — real state now comes from cart data
     Get.snackbar(
       "Success",
       "Product added to cart successfully",
@@ -359,10 +369,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       backgroundColor: Colors.green,
       colorText: Colors.white,
     );
-
-    await Future.delayed(const Duration(milliseconds: 1100));
-    if (!mounted) return;
-    setState(() => _addToCartState = _CartButtonState.idle);
   }
 
   /// ---------------------------------------------------------------------
@@ -1036,45 +1042,53 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           ],
                           if (_deliveryLat != null && _deliveryLng != null) ...[
                             const SizedBox(height: 12),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: SizedBox(
-                                height: 160,
-                                child: FlutterMap(
-                                  key: ValueKey(
-                                    "map_${_deliveryLat}_${_deliveryLng}",
-                                  ),
-                                  options: MapOptions(
-                                    initialCenter: latlong.LatLng(
-                                      _deliveryLat!,
-                                      _deliveryLng!,
+                            // 🆕 Map fades in once coordinates are ready.
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: 1),
+                              duration: const Duration(milliseconds: 420),
+                              curve: Curves.easeOut,
+                              builder: (context, opacity, child) =>
+                                  Opacity(opacity: opacity, child: child),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: SizedBox(
+                                  height: 160,
+                                  child: FlutterMap(
+                                    key: ValueKey(
+                                      "map_${_deliveryLat}_${_deliveryLng}",
                                     ),
-                                    initialZoom: 11,
-                                  ),
-                                  children: [
-                                    TileLayer(
-                                      urlTemplate:
-                                          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-                                      userAgentPackageName: "com.emart.app",
+                                    options: MapOptions(
+                                      initialCenter: latlong.LatLng(
+                                        _deliveryLat!,
+                                        _deliveryLng!,
+                                      ),
+                                      initialZoom: 11,
                                     ),
-                                    MarkerLayer(
-                                      markers: [
-                                        Marker(
-                                          point: latlong.LatLng(
-                                            _deliveryLat!,
-                                            _deliveryLng!,
+                                    children: [
+                                      TileLayer(
+                                        urlTemplate:
+                                            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                                        userAgentPackageName: "com.emart.app",
+                                      ),
+                                      MarkerLayer(
+                                        markers: [
+                                          Marker(
+                                            point: latlong.LatLng(
+                                              _deliveryLat!,
+                                              _deliveryLng!,
+                                            ),
+                                            width: 40,
+                                            height: 40,
+                                            child: const Icon(
+                                              Icons.location_pin,
+                                              color: Colors.redAccent,
+                                              size: 36,
+                                            ),
                                           ),
-                                          width: 40,
-                                          height: 40,
-                                          child: const Icon(
-                                            Icons.location_pin,
-                                            color: Colors.redAccent,
-                                            size: 36,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -1441,26 +1455,47 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 }
               }
 
+              // 🆕 Amazon/Flipkart-style pill: teal filled circular +/-
+              // buttons with the number in the middle, inside a rounded
+              // outlined pill container.
+              Widget circleButton({
+                required IconData icon,
+                required VoidCallback onTap,
+              }) {
+                return _PressScaleButton(
+                  scaleDown: 0.85,
+                  onTap: onTap,
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(
+                      color: primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, color: Colors.black, size: 18),
+                  ),
+                );
+              }
+
               return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(.08),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white24),
+                  color: darkBg.withOpacity(.6),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: primary.withOpacity(.5)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: handleDecrease,
-                      icon: const Icon(
-                        Icons.remove,
-                        color: Colors.white,
-                        size: 18,
-                      ),
+                    circleButton(
+                      icon: Icons.remove,
+                      onTap: handleDecrease,
                     ),
                     SizedBox(
-                      width: 28,
+                      width: 36,
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 220),
                         transitionBuilder: (child, anim) => ScaleTransition(
@@ -1479,14 +1514,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: handleIncrease,
-                      icon: const Icon(
-                        Icons.add,
-                        color: Colors.white,
-                        size: 18,
-                      ),
+                    circleButton(
+                      icon: Icons.add,
+                      onTap: handleIncrease,
                     ),
                   ],
                 ),
@@ -1501,11 +1531,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   String? _extractYoutubeId(String url) {
     final match = _youtubeRegExp.firstMatch(url);
     return match?.group(1);
-  }
-
-  String? _extractYoutubeThumb(String url) {
-    final id = _extractYoutubeId(url);
-    return id != null ? "https://img.youtube.com/vi/$id/hqdefault.jpg" : null;
   }
 
   void _openVideoFullScreen(String url) async {
@@ -1626,6 +1651,32 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         ),
                       ),
                     ),
+
+                    // video play icon — top-right, only shown when the
+                    // product has a video. Tapping opens the video player
+                    // directly; there's no separate video thumbnail tile
+                    // in the strip below anymore.
+                    if (hasVideo)
+                      Positioned(
+                        right: 10,
+                        top: 10,
+                        child: _PressScaleButton(
+                          scaleDown: 0.9,
+                          onTap: () => _openVideoFullScreen(product.video),
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(.45),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1635,71 +1686,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
         const SizedBox(height: 12),
 
-        // ---- Thumbnail strip ----
+        // ---- Thumbnail strip (images only — video is accessed via the
+        // play icon on the main image above) ----
         SizedBox(
           height: 72,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            itemCount: images.length + (hasVideo ? 1 : 0),
+            itemCount: images.length,
             itemBuilder: (context, index) {
-              final isVideoTile = hasVideo && index == images.length;
-
-              if (isVideoTile) {
-                final thumb = _extractYoutubeThumb(product.video);
-                return Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: GestureDetector(
-                    onTap: () => _openVideoFullScreen(product.video),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.white24, width: 1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (thumb != null)
-                              Image.network(
-                                thumb,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  color: Colors.black45,
-                                  child: const Icon(
-                                    Icons.videocam,
-                                    color: Colors.white38,
-                                    size: 20,
-                                  ),
-                                ),
-                              )
-                            else
-                              Container(
-                                color: Colors.black45,
-                                child: const Icon(
-                                  Icons.videocam,
-                                  color: Colors.white38,
-                                  size: 20,
-                                ),
-                              ),
-                            Container(color: Colors.black.withOpacity(.25)),
-                            const Center(
-                              child: Icon(
-                                Icons.play_circle_fill,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }
-
               final selected = index == mainIndex;
 
               return Padding(
@@ -2290,7 +2284,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     return SizedBox(
       width: slotWidth,
-      child: GestureDetector(
+      // 🆕 Press-scale feedback when tapping a Frequently Bought item.
+      child: _PressScaleButton(
+        scaleDown: 0.93,
         onTap: onTap,
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -2698,16 +2694,25 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
+                      // 🆕 Press-scale feedback on Clear Selection.
                       SizedBox(
                         width: double.infinity,
-                        child: TextButton(
-                          onPressed: () {
+                        child: _PressScaleButton(
+                          scaleDown: 0.96,
+                          onTap: () {
                             setState(() => _compareSelected.clear());
                             Navigator.pop(context);
                           },
-                          child: const Text(
-                            "Clear Selection",
-                            style: TextStyle(color: Colors.redAccent),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              "Clear Selection",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.redAccent,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -2864,61 +2869,80 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          ...visibleOffers.map((offer) {
-            final bool isEmiOffer = offer["emi"] == true;
-            final bool dimThisRow = isEmiOffer && emiUnavailable;
+          // 🆕 Expanding/collapsing the offers list now animates its
+          // height smoothly instead of jumping abruptly.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: visibleOffers.map((offer) {
+                final bool isEmiOffer = offer["emi"] == true;
+                final bool dimThisRow = isEmiOffer && emiUnavailable;
 
-            final row = AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: dimThisRow ? 0.45 : 1,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(offer["icon"] as IconData, color: primary, size: 16),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text: "${offer["title"]}: ",
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                            TextSpan(
-                              text: offer["subtitle"] as String,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
+                final row = AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: dimThisRow ? 0.45 : 1,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          offer["icon"] as IconData,
+                          color: primary,
+                          size: 16,
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: RichText(
+                            text: TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: "${offer["title"]}: ",
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: offer["subtitle"] as String,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (isEmiOffer) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.chevron_right,
+                            color: primary,
+                            size: 18,
+                          ),
+                        ],
+                      ],
                     ),
-                    if (isEmiOffer) ...[
-                      const SizedBox(width: 6),
-                      const Icon(Icons.chevron_right, color: primary, size: 18),
-                    ],
-                  ],
-                ),
-              ),
-            );
+                  ),
+                );
 
-            if (!isEmiOffer) return row;
+                if (!isEmiOffer) return row;
 
-            return InkWell(
-              onTap: () => _toggleEmiWidget(product),
-              borderRadius: BorderRadius.circular(8),
-              child: row,
-            );
-          }),
+                return InkWell(
+                  onTap: () => _toggleEmiWidget(product),
+                  borderRadius: BorderRadius.circular(8),
+                  child: row,
+                );
+              }).toList(),
+            ),
+          ),
           GestureDetector(
             onTap: () => setState(() => _showAllOffers = !_showAllOffers),
             child: Text(
@@ -2946,9 +2970,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         backgroundColor: darkBg,
         elevation: 0,
         centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-          onPressed: () => Get.back(),
+        // 🆕 Press-scale feedback on the back button.
+        leading: Center(
+          child: _PressScaleButton(
+            scaleDown: 0.85,
+            onTap: () => Get.back(),
+            child: const Icon(
+              Icons.arrow_back_ios_new,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
         ),
         title: const Text(
           "Product Details",
@@ -2966,6 +2998,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             return IconButton(
               onPressed: () async {
                 debugPrint("SHARE BUTTON TAPPED");
+                _shareIconKey.currentState?.play(); // 🆕 icon bounce
 
                 final shareText =
                     "${product.name}\n"
@@ -2982,7 +3015,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   debugPrint("$st");
                 }
               },
-              icon: const Icon(Icons.share, color: Colors.white),
+              icon: _BounceIcon(
+                key: _shareIconKey,
+                icon: Icons.share,
+                color: Colors.white,
+              ),
             );
           }),
           Obx(() {
@@ -3032,111 +3069,126 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
       // Bottom bar switches to a full-width "Notify Me" CTA when
       // the product is out of stock, matching Flipkart/Amazon behavior.
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        decoration: BoxDecoration(
-          color: darkBg,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(.25),
-              blurRadius: 20,
-              offset: const Offset(0, -6),
+      // 🆕 Slides up + fades in once on first build.
+      bottomNavigationBar: _FadeSlideIn(
+        duration: const Duration(milliseconds: 420),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          decoration: BoxDecoration(
+            color: darkBg,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(.25),
+                blurRadius: 20,
+                offset: const Offset(0, -6),
+              ),
+            ],
+            border: Border(
+              top: BorderSide(color: Colors.white.withOpacity(0.06)),
             ),
-          ],
-          border: Border(
-            top: BorderSide(color: Colors.white.withOpacity(0.06)),
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Obx(() {
-            final product = controller.productDetail.value?.data.product;
-            final outOfStock = product != null && product.stock <= 0;
+          child: SafeArea(
+            top: false,
+            child: Obx(() {
+              final product = controller.productDetail.value?.data.product;
+              final outOfStock = product != null && product.stock <= 0;
 
-            if (product == null) {
-              // Detail still loading — keep bottom bar empty/collapsed.
-              return const SizedBox(height: 52);
-            }
+              if (product == null) {
+                // Detail still loading — keep bottom bar empty/collapsed.
+                return const SizedBox(height: 52);
+              }
 
-            if (outOfStock) {
-              return SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: _PressScaleButton(
-                  onTap: () => _handleNotifyMe(product),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(.06),
-                      border: Border.all(
-                        color: Colors.redAccent.withOpacity(.55),
-                        width: 1.4,
+              if (outOfStock) {
+                return SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: _PressScaleButton(
+                    onTap: () => _handleNotifyMe(product),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(.06),
+                        border: Border.all(
+                          color: Colors.redAccent.withOpacity(.55),
+                          width: 1.4,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          transitionBuilder: (child, anim) =>
-                              ScaleTransition(scale: anim, child: child),
-                          child: Icon(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            transitionBuilder: (child, anim) =>
+                                ScaleTransition(scale: anim, child: child),
+                            child: Icon(
+                              _notifyMeRequested
+                                  ? Icons.notifications_active
+                                  : Icons.notifications_active_outlined,
+                              key: ValueKey<bool>(_notifyMeRequested),
+                              color: Colors.redAccent,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
                             _notifyMeRequested
-                                ? Icons.notifications_active
-                                : Icons.notifications_active_outlined,
-                            key: ValueKey<bool>(_notifyMeRequested),
-                            color: Colors.redAccent,
-                            size: 18,
+                                ? "We'll Notify You"
+                                : "Notify Me When Available",
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.2,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _notifyMeRequested
-                              ? "We'll Notify You"
-                              : "Notify Me When Available",
-                          style: const TextStyle(
-                            color: Colors.redAccent,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            }
+                );
+              }
 
-            return Row(
-              children: [
-                /// Add To Cart — secondary, outlined style. Morphs through
-                /// idle -> loading -> success ("✓ Added") via AnimatedSwitcher.
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: _PressScaleButton(
-                      onTap: _addToCartState == _CartButtonState.idle
-                          ? _handleAddToCartTap
-                          : null,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(.06),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: primary.withOpacity(.55),
-                            width: 1.4,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 250),
-                          transitionBuilder: (child, anim) => FadeTransition(
-                            opacity: anim,
-                            child: ScaleTransition(scale: anim, child: child),
-                          ),
-                          child: _addToCartState == _CartButtonState.loading
-                              ? const SizedBox(
+              return Row(
+                children: [
+                  /// Add To Cart — secondary, outlined style. Morphs through
+                  /// idle -> loading -> success ("✓ Added") via AnimatedSwitcher.
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: Builder(
+                        builder: (context) {
+                          // 🆕 Real cart check instead of ephemeral animation state —
+                          // this survives navigation back/forth since it reads directly
+                          // from cartController (reactive via the parent Obx).
+                          final bool inCart =
+                              _findCartIndexForCurrentSelection(product) != -1;
+                          final bool isLoading =
+                              _addToCartState == _CartButtonState.loading;
+
+                          return _PressScaleButton(
+                            onTap: isLoading
+                                ? null
+                                : (inCart
+                                ? () => Get.to(() => const CartScreen())
+                                : _handleAddToCartTap),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(.06),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: primary.withOpacity(.55),
+                                  width: 1.4,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 250),
+                                transitionBuilder: (child, anim) => FadeTransition(
+                                  opacity: anim,
+                                  child: ScaleTransition(scale: anim, child: child),
+                                ),
+                                child: isLoading
+                                    ? const SizedBox(
                                   key: ValueKey("atc_loading"),
                                   width: 20,
                                   height: 20,
@@ -3145,8 +3197,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     color: primary,
                                   ),
                                 )
-                              : _addToCartState == _CartButtonState.success
-                              ? const Row(
+                                    : inCart
+                                    ? const Row(
                                   key: ValueKey("atc_success"),
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
@@ -3157,7 +3209,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     ),
                                     SizedBox(width: 8),
                                     Text(
-                                      "Added",
+                                      "Go to Cart",
                                       style: TextStyle(
                                         color: primary,
                                         fontSize: 15,
@@ -3167,7 +3219,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     ),
                                   ],
                                 )
-                              : const Row(
+                                    : const Row(
                                   key: ValueKey("atc_idle"),
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
@@ -3188,84 +3240,87 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     ),
                                   ],
                                 ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(width: 14),
-
-                /// Buy Now — primary, filled with subtle gradient. Shows a
-                /// brief loading pulse before navigating to the cart.
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: _PressScaleButton(
-                      onTap: _buyNowState == _CartButtonState.idle
-                          ? _handleBuyNowTap
-                          : null,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [Color(0xFF19C5B8), Color(0xFF12A99D)],
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: primary.withOpacity(.30),
-                              blurRadius: 12,
-                              offset: const Offset(0, 5),
+                              ),
                             ),
-                          ],
-                        ),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          transitionBuilder: (child, anim) => FadeTransition(
-                            opacity: anim,
-                            child: ScaleTransition(scale: anim, child: child),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(width: 14),
+
+                  /// Buy Now — primary, filled with subtle gradient. Shows a
+                  /// brief loading pulse before navigating to the cart.
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: _PressScaleButton(
+                        onTap: _buyNowState == _CartButtonState.idle
+                            ? _handleBuyNowTap
+                            : null,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [Color(0xFF19C5B8), Color(0xFF12A99D)],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: primary.withOpacity(.30),
+                                blurRadius: 12,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
                           ),
-                          child: _buyNowState == _CartButtonState.loading
-                              ? const SizedBox(
-                                  key: ValueKey("buy_loading"),
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: Colors.black,
-                                  ),
-                                )
-                              : const Row(
-                                  key: ValueKey("buy_idle"),
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.flash_on_rounded,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: ScaleTransition(scale: anim, child: child),
+                            ),
+                            child: _buyNowState == _CartButtonState.loading
+                                ? const SizedBox(
+                                    key: ValueKey("buy_loading"),
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
                                       color: Colors.black,
-                                      size: 19,
                                     ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      "Buy Now",
-                                      style: TextStyle(
+                                  )
+                                : const Row(
+                                    key: ValueKey("buy_idle"),
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.flash_on_rounded,
                                         color: Colors.black,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.2,
+                                        size: 19,
                                       ),
-                                    ),
-                                  ],
-                                ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        "Buy Now",
+                                        style: TextStyle(
+                                          color: Colors.black,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.2,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            );
-          }),
+                ],
+              );
+            }),
+          ),
         ),
       ),
       body: Container(
@@ -3817,45 +3872,56 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 ? Container(
                                     key: const ValueKey("description"),
                                     alignment: Alignment.topLeft,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          product.details.isNotEmpty
-                                              ? product.details
-                                              : product.shortDetails,
-                                          maxLines: isReadMore ? null : 6,
-                                          overflow: isReadMore
-                                              ? TextOverflow.visible
-                                              : TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                            height: 1.8,
-                                            fontSize: 15,
-                                          ),
-                                        ),
-
-                                        const SizedBox(height: 6),
-
-                                        // Show button always (simple + stable UX)
-                                        GestureDetector(
-                                          onTap: () {
-                                            setState(() {
-                                              isReadMore = !isReadMore;
-                                            });
-                                          },
-                                          child: Text(
-                                            isReadMore
-                                                ? "Read Less"
-                                                : "Read More",
+                                    // 🆕 Height morphs smoothly between the
+                                    // collapsed/expanded description instead
+                                    // of snapping instantly.
+                                    child: AnimatedSize(
+                                      duration: const Duration(
+                                        milliseconds: 300,
+                                      ),
+                                      curve: Curves.easeInOut,
+                                      alignment: Alignment.topLeft,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            product.details.isNotEmpty
+                                                ? product.details
+                                                : product.shortDetails,
+                                            maxLines: isReadMore ? null : 6,
+                                            overflow: isReadMore
+                                                ? TextOverflow.visible
+                                                : TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                              color: Colors.tealAccent,
-                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white70,
+                                              height: 1.8,
+                                              fontSize: 15,
                                             ),
                                           ),
-                                        ),
-                                      ],
+
+                                          const SizedBox(height: 6),
+
+                                          // Show button always (simple + stable UX)
+                                          GestureDetector(
+                                            onTap: () {
+                                              setState(() {
+                                                isReadMore = !isReadMore;
+                                              });
+                                            },
+                                            child: Text(
+                                              isReadMore
+                                                  ? "Read Less"
+                                                  : "Read More",
+                                              style: const TextStyle(
+                                                color: Colors.tealAccent,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   )
                                 : Container(
@@ -3866,10 +3932,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                       ) {
                                         final spec = specs[index];
 
-                                        return buildSpecificationRow(
-                                          spec.key,
-                                          spec.value,
-                                          index != specs.length - 1,
+                                        // 🆕 Rows fade/scale in one after
+                                        // another instead of all at once.
+                                        return _DelayedPop(
+                                          delay: Duration(
+                                            milliseconds: index * 60,
+                                          ),
+                                          child: buildSpecificationRow(
+                                            spec.key,
+                                            spec.value,
+                                            index != specs.length - 1,
+                                          ),
                                         );
                                       }),
                                     ),
@@ -4159,6 +4232,37 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       ),
     );
   }
+
+  /// ---------------------------------------------------------------------
+  /// If this product already exists in the cart (in any attribute
+  /// combination), pre-select those attributes so
+  /// `_findCartIndexForCurrentSelection` matches it correctly on a fresh
+  /// screen instance — otherwise the quantity selector falls back to the
+  /// local `quantity` (always 1) instead of the real cart qty.
+  /// ---------------------------------------------------------------------
+  void _syncSelectedAttributesFromCart() {
+    final detail = controller.productDetail.value;
+    if (detail == null) return;
+    final product = detail.data.product;
+
+    cart.CartItem? match;
+    for (final item in cartController.cartItems) {
+      if (item.itemId == product.id) {
+        match = item;
+        break;
+      }
+    }
+    if (match == null) return;
+
+    final attrs = <String, String>{
+      for (final attr in match.attributes)
+        if (attr.options.isNotEmpty) attr.name: attr.options.first.name,
+    };
+
+    if (attrs.isNotEmpty && mounted) {
+      setState(() => selectedAttributes = attrs);
+    }
+  }
 }
 
 /// ---------------------------------------------------------------------
@@ -4269,6 +4373,65 @@ class _PopOnChangeState extends State<_PopOnChange>
   @override
   Widget build(BuildContext context) {
     return ScaleTransition(scale: _scale, child: widget.child);
+  }
+}
+
+/// ---------------------------------------------------------------------
+/// Simple bounce/scale animation for an icon, triggered externally via
+/// a GlobalKey<_BounceIconState> calling `.play()` — used for the
+/// AppBar share icon's tap feedback.
+/// ---------------------------------------------------------------------
+class _BounceIcon extends StatefulWidget {
+  final IconData icon;
+  final Color color;
+  final double size;
+
+  const _BounceIcon({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 24,
+  });
+
+  @override
+  State<_BounceIcon> createState() => _BounceIconState();
+}
+
+class _BounceIconState extends State<_BounceIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.35), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 1.35, end: 1.0), weight: 50),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+  }
+
+  /// Called externally via the GlobalKey (see `_shareIconKey.currentState?.play()`).
+  void play() {
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scale,
+      child: Icon(widget.icon, color: widget.color, size: widget.size),
+    );
   }
 }
 

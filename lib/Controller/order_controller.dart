@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 import '../Api/order_api.dart';
 import '../Model/order_model.dart' hide CartItem;
 import '../Model/cart_model.dart';
-import 'wallet_controller.dart';
 
 class OrderController extends GetxController {
   final OrderApi api = OrderApi();
@@ -67,16 +66,6 @@ class OrderController extends GetxController {
 
       if (result != null) {
         await loadMyOrders();
-
-        // 🆕 DEMO ONLY — credit a local wallet reward for this order.
-        // The backend has no order -> wallet-credit feature yet, so this
-        // is a per-device stand-in (see WalletController.creditLocalReward
-        // for details and how to remove this once a real backend credit
-        // exists).
-        if (Get.isRegistered<WalletController>()) {
-          await Get.find<WalletController>().creditLocalReward(totalAmount);
-        }
-
         return result;
       }
       errorMessage.value = "Order could not be placed. Please try again.";

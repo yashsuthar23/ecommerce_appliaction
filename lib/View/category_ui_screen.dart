@@ -12,6 +12,33 @@ import 'product_details_screen.dart';
 
 enum _SortOption { popularity, price, newest, discount }
 
+/// Small helper so both the success and the error toast share the same
+/// bouncy custom animation instead of the default GetX slide-in.
+void _showAnimatedSnackbar(
+    String title,
+    String message, {
+      bool isError = false,
+    }) {
+  Get.snackbar(
+    title,
+    message,
+    snackPosition: SnackPosition.TOP,
+    margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    borderRadius: 16,
+    backgroundColor:
+    isError ? Colors.red.shade600 : CategoryUiScreen.primaryDark,
+    colorText: Colors.white,
+    icon: Icon(
+      isError ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+      color: Colors.white,
+    ),
+    duration: Duration(seconds: isError ? 2 : 1),
+    forwardAnimationCurve: Curves.elasticOut,
+    reverseAnimationCurve: Curves.easeInBack,
+    animationDuration: const Duration(milliseconds: 550),
+  );
+}
+
 class CategoryUiScreen extends StatefulWidget {
   final String title;
   final int categoryId;
@@ -156,25 +183,8 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                     ),
                     child: Row(
                       children: [
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => Get.back(),
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: primary.withOpacity(.2),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.arrow_back_ios_new,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        ),
+                        // Back button → Press Scale + Rotation
+                        _AnimatedBackButton(onTap: () => Get.back()),
                         const SizedBox(width: 12),
                         Container(
                           padding: const EdgeInsets.all(8),
@@ -205,34 +215,14 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                           return Stack(
                             clipBehavior: Clip.none,
                             children: [
-                              Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(14),
+                              // Cart icon → Press Scale + Bounce, and Hero'd
+                              // so navigating to CartScreen can morph from
+                              // here (give the matching icon in CartScreen
+                              // the same `Hero(tag: 'cart-hero-icon')`).
+                              Hero(
+                                tag: 'cart-hero-icon',
+                                child: _AnimatedCartButton(
                                   onTap: () => Get.to(() => const CartScreen()),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      gradient: const LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [primary, primaryDark],
-                                      ),
-                                      borderRadius: BorderRadius.circular(14),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: primary.withOpacity(.35),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Icon(
-                                      Icons.shopping_bag_outlined,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                  ),
                                 ),
                               ),
                               // Cart Badge → Scale + Pop (replays whenever the
@@ -323,9 +313,8 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
               Expanded(
                 child: Obx(() {
                   if (productController.isLoading.value) {
-                    return const Center(
-                      child: CircularProgressIndicator(color: primary),
-                    );
+                    // Loading → Shimmer/Skeleton grid instead of a spinner
+                    return const _ShimmerGrid();
                   }
 
                   // `Data` is non-nullable inside `RxList<Data>`, so no need
@@ -337,30 +326,15 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                   );
 
                   if (products.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.inventory_2_outlined,
-                            color: Colors.white.withOpacity(.4),
-                            size: 48,
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            "No $title Products Found",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
+                    // Empty state → Icon bounce + text fade/slide
+                    return _EmptyState(title: title);
                   }
 
                   return GridView.builder(
+                    // Keying the grid by the current sort re-mounts every
+                    // item, so the staggered fade/slide-up replays each
+                    // time the sort option (or direction) changes.
+                    key: ValueKey<String>('${_sortOption}_$_priceLowToHigh'),
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                     itemCount: products.length,
                     gridDelegate:
@@ -386,6 +360,273 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// ============================= Back button =====================================
+
+class _AnimatedBackButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _AnimatedBackButton({required this.onTap});
+
+  @override
+  State<_AnimatedBackButton> createState() => _AnimatedBackButtonState();
+}
+
+class _AnimatedBackButtonState extends State<_AnimatedBackButton> {
+  bool _pressed = false;
+  static const Color primary = CategoryUiScreen.primary;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.85 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: AnimatedRotation(
+          turns: _pressed ? -0.06 : 0,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: widget.onTap,
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: primary.withOpacity(.2),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ============================= Cart button (header) =====================================
+
+class _AnimatedCartButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _AnimatedCartButton({required this.onTap});
+
+  @override
+  State<_AnimatedCartButton> createState() => _AnimatedCartButtonState();
+}
+
+class _AnimatedCartButtonState extends State<_AnimatedCartButton> {
+  bool _pressed = false;
+  static const Color primary = CategoryUiScreen.primary;
+  static const Color primaryDark = CategoryUiScreen.primaryDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      // Press scale down, then an elastic "bounce" back up on release.
+      child: AnimatedScale(
+        scale: _pressed ? 0.85 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 100 : 380),
+        curve: _pressed ? Curves.easeOut : Curves.elasticOut,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: widget.onTap,
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [primary, primaryDark],
+                ),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: primary.withOpacity(.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.shopping_bag_outlined,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ============================= Shimmer loading grid =====================================
+
+class _ShimmerGrid extends StatefulWidget {
+  const _ShimmerGrid();
+
+  @override
+  State<_ShimmerGrid> createState() => _ShimmerGridState();
+}
+
+class _ShimmerGridState extends State<_ShimmerGrid>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: 6,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 14,
+        mainAxisSpacing: 14,
+        childAspectRatio: .68,
+      ),
+      itemBuilder: (context, index) {
+        return AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value;
+            return Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white.withOpacity(.07)),
+                gradient: LinearGradient(
+                  begin: Alignment(-1 + 3 * t, -0.3),
+                  end: Alignment(1 + 3 * t, 0.3),
+                  colors: [
+                    Colors.white.withOpacity(.05),
+                    Colors.white.withOpacity(.15),
+                    Colors.white.withOpacity(.05),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// ============================= Empty state =====================================
+
+class _EmptyState extends StatefulWidget {
+  final String title;
+
+  const _EmptyState({required this.title});
+
+  @override
+  State<_EmptyState> createState() => _EmptyStateState();
+}
+
+class _EmptyStateState extends State<_EmptyState>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _iconScale;
+  late final Animation<double> _textFade;
+  late final Animation<Offset> _textSlide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _iconScale = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.0, 0.65, curve: Curves.elasticOut),
+    );
+    _textFade = CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
+    );
+    _textSlide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.4, 1.0, curve: Curves.easeOutCubic),
+    ));
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ScaleTransition(
+            scale: _iconScale,
+            child: Icon(
+              Icons.inventory_2_outlined,
+              color: Colors.white.withOpacity(.4),
+              size: 48,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FadeTransition(
+            opacity: _textFade,
+            child: SlideTransition(
+              position: _textSlide,
+              child: Text(
+                "No ${widget.title} Products Found",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -532,17 +773,25 @@ class _SortChipState extends State<_SortChip> {
 
 /// ============================= Product card =====================================
 
-class _ProductCard extends StatelessWidget {
+class _ProductCard extends StatefulWidget {
   final Data product;
   final CartController cartController;
 
   const _ProductCard({required this.product, required this.cartController});
+
+  @override
+  State<_ProductCard> createState() => _ProductCardState();
+}
+
+class _ProductCardState extends State<_ProductCard> {
+  bool _pressed = false;
 
   static const Color primary = CategoryUiScreen.primary;
   static const Color primaryDark = CategoryUiScreen.primaryDark;
 
   @override
   Widget build(BuildContext context) {
+    final product = widget.product;
     final bool inStock = (product.stock ?? 1) > 0;
     final double price = (product.discountPrice ?? 0).toDouble();
     final double previousPrice = (product.previousPrice ?? 0).toDouble();
@@ -551,236 +800,307 @@ class _ProductCard extends StatelessWidget {
         ? (((previousPrice - price) / previousPrice) * 100).round()
         : 0;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () {
-          final id = product.id;
-          if (id == null) {
-            Get.snackbar(
-              "Error",
-              "This product is unavailable right now",
-              backgroundColor: Colors.red,
-              colorText: Colors.white,
-            );
-            return;
-          }
-          Get.to(() => ProductDetailsScreen(productId: id));
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(.08),
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      // Product Card → Tap scale 0.97 → 1.0
+      child: AnimatedScale(
+        scale: _pressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOut,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(.07)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(.18),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
+            onTap: () {
+              final id = product.id;
+              if (id == null) {
+                _showAnimatedSnackbar(
+                  "Error",
+                  "This product is unavailable right now",
+                  isError: true,
+                );
+                return;
+              }
+              Get.to(() => ProductDetailsScreen(productId: id));
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(.08),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white.withOpacity(.07)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(.18),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              /// Image + badges
-              Expanded(
-                flex: 5,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Decode at the actual render size (x2 for device pixel
-                    // ratio headroom) instead of full source resolution —
-                    // cuts memory/CPU cost significantly across a 2-col grid.
-                    final dpr = MediaQuery.of(context).devicePixelRatio;
-                    final int cacheW =
-                    (constraints.maxWidth * dpr).round().clamp(1, 2000);
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  /// Image + badges
+                  Expanded(
+                    flex: 5,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Decode at the actual render size (x2 for device pixel
+                        // ratio headroom) instead of full source resolution —
+                        // cuts memory/CPU cost significantly across a 2-col grid.
+                        final dpr = MediaQuery.of(context).devicePixelRatio;
+                        final int cacheW =
+                        (constraints.maxWidth * dpr).round().clamp(1, 2000);
 
-                    return Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(24),
-                          ),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: Image.network(
-                              product.photo ?? "",
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              cacheWidth: cacheW,
-                              // Product Image → Fade In
-                              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                                if (wasSynchronouslyLoaded) return child;
-                                return AnimatedOpacity(
-                                  opacity: frame == null ? 0 : 1,
-                                  duration: const Duration(milliseconds: 350),
-                                  curve: Curves.easeOut,
-                                  child: child,
-                                );
-                              },
-                              loadingBuilder: (context, child, progress) {
-                                if (progress == null) return child;
-                                return Container(
-                                  color: Colors.white.withOpacity(.04),
-                                  child: const Center(
-                                    child: SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        color: primary,
-                                        strokeWidth: 2,
+                        return Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(24),
+                              ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Image.network(
+                                  product.photo ?? "",
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: cacheW,
+                                  // Product Image → Zoom + Fade In on appear
+                                  frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                                    if (wasSynchronouslyLoaded) return child;
+                                    final loaded = frame != null;
+                                    return AnimatedOpacity(
+                                      opacity: loaded ? 1 : 0,
+                                      duration: const Duration(milliseconds: 350),
+                                      curve: Curves.easeOut,
+                                      child: AnimatedScale(
+                                        scale: loaded ? 1.0 : 1.08,
+                                        duration: const Duration(milliseconds: 450),
+                                        curve: Curves.easeOutCubic,
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                  loadingBuilder: (context, child, progress) {
+                                    if (progress == null) return child;
+                                    return Container(
+                                      color: Colors.white.withOpacity(.04),
+                                      child: const Center(
+                                        child: SizedBox(
+                                          height: 20,
+                                          width: 20,
+                                          child: CircularProgressIndicator(
+                                            color: primary,
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  errorBuilder: (_, __, ___) {
+                                    return Container(
+                                      color: Colors.white.withOpacity(.04),
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.image_not_supported_outlined,
+                                          color: Colors.white38,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+
+                            /// Discount badge — Pop
+                            if (hasDiscount)
+                              Positioned(
+                                top: 10,
+                                left: 10,
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0.0, end: 1.0),
+                                  duration: const Duration(milliseconds: 450),
+                                  curve: Curves.elasticOut,
+                                  builder: (context, scale, child) =>
+                                      Transform.scale(scale: scale, child: child),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.redAccent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      "$discountPercent% OFF",
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   ),
-                                );
-                              },
-                              errorBuilder: (_, __, ___) {
-                                return Container(
-                                  color: Colors.white.withOpacity(.04),
-                                  child: const Center(
-                                    child: Icon(
-                                      Icons.image_not_supported_outlined,
-                                      color: Colors.white38,
+                                ),
+                              ),
+
+                            // Favorite → heart pop / toggle animation
+                            const _FavoriteButton(),
+
+                            /// Out of stock overlay
+                            if (!inStock)
+                              Positioned.fill(
+                                child: ClipRRect(
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(24),
+                                  ),
+                                  child: Container(
+                                    color: Colors.black.withOpacity(.55),
+                                    alignment: Alignment.center,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withOpacity(.6),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: Colors.white24),
+                                      ),
+                                      child: const Text(
+                                        "Out of Stock",
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                );
-                              },
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+
+                  /// Details
+                  Expanded(
+                    flex: 6,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            product.name ?? "",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
-
-                        /// Discount badge — Pop
-                        if (hasDiscount)
-                          Positioned(
-                            top: 10,
-                            left: 10,
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0.0, end: 1.0),
-                              duration: const Duration(milliseconds: 450),
-                              curve: Curves.elasticOut,
-                              builder: (context, scale, child) =>
-                                  Transform.scale(scale: scale, child: child),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.redAccent,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  "$discountPercent% OFF",
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Price → Animated count-up whenever this
+                              // card is (re)built, e.g. on sort change.
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: price),
+                                duration: const Duration(milliseconds: 600),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, value, child) => Text(
+                                  "₹${value.toStringAsFixed(0)}",
                                   style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
+                                    color: primary,
+                                    fontSize: 17,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
 
-                        /// Out of stock overlay
-                        if (!inStock)
-                          Positioned.fill(
-                            child: ClipRRect(
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(24),
-                              ),
-                              child: Container(
-                                color: Colors.black.withOpacity(.55),
-                                alignment: Alignment.center,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(.6),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: Colors.white24),
-                                  ),
-                                  child: const Text(
-                                    "Out of Stock",
-                                    style: TextStyle(
-                                      color: Colors.white,
+                              if (hasDiscount)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    "₹${previousPrice.toStringAsFixed(0)}",
+                                    style: const TextStyle(
+                                      color: Colors.white38,
                                       fontSize: 11,
-                                      fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.lineThrough,
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
 
-              /// Details
-              Expanded(
-                flex: 6,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        product.name ?? "",
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "₹${price.toStringAsFixed(0)}",
-                            style: const TextStyle(
-                              color: primary,
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                              const SizedBox(height: 8),
 
-                          if (hasDiscount)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                "₹${previousPrice.toStringAsFixed(0)}",
-                                style: const TextStyle(
-                                  color: Colors.white38,
-                                  fontSize: 11,
-                                  decoration: TextDecoration.lineThrough,
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: _AddToCartButton(
+                                  product: product,
+                                  cartController: widget.cartController,
+                                  inStock: inStock,
                                 ),
                               ),
-                            ),
-
-                          const SizedBox(height: 8),
-
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: _AddToCartButton(
-                              product: product,
-                              cartController: cartController,
-                              inStock: inStock,
-                            ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ============================= Favorite button =====================================
+
+class _FavoriteButton extends StatefulWidget {
+  const _FavoriteButton();
+
+  @override
+  State<_FavoriteButton> createState() => _FavoriteButtonState();
+}
+
+class _FavoriteButtonState extends State<_FavoriteButton> {
+  bool _fav = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 10,
+      right: 10,
+      child: GestureDetector(
+        onTap: () => setState(() => _fav = !_fav),
+        // Heart → pop/bounce whenever it's toggled.
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey<bool>(_fav),
+          tween: Tween(begin: 0.5, end: 1.0),
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.elasticOut,
+          builder: (context, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(.35),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              _fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: _fav ? Colors.redAccent : Colors.white,
+              size: 16,
+            ),
           ),
         ),
       ),
@@ -807,6 +1127,7 @@ class _AddToCartButton extends StatefulWidget {
 
 class _AddToCartButtonState extends State<_AddToCartButton> {
   bool _pressed = false;
+  bool _justAdded = false;
 
   static const Color primary = CategoryUiScreen.primary;
   static const Color primaryDark = CategoryUiScreen.primaryDark;
@@ -848,13 +1169,13 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
                   ),
                 );
 
-                Get.snackbar(
-                  "Success",
-                  "Added to cart",
-                  backgroundColor: primaryDark,
-                  colorText: Colors.white,
-                  duration: const Duration(seconds: 1),
-                );
+                // Icon → morphs into a checkmark briefly, then reverts.
+                setState(() => _justAdded = true);
+                Future.delayed(const Duration(milliseconds: 900), () {
+                  if (mounted) setState(() => _justAdded = false);
+                });
+
+                _showAnimatedSnackbar("Success", "Added to cart");
               },
               child: Stack(
                 clipBehavior: Clip.none,
@@ -882,10 +1203,20 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
                       ]
                           : [],
                     ),
-                    child: Icon(
-                      Icons.shopping_cart_outlined,
-                      color: widget.inStock ? Colors.white : Colors.white38,
-                      size: 17,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: anim,
+                        child: FadeTransition(opacity: anim, child: child),
+                      ),
+                      child: Icon(
+                        _justAdded
+                            ? Icons.check_rounded
+                            : Icons.shopping_cart_outlined,
+                        key: ValueKey<bool>(_justAdded),
+                        color: widget.inStock ? Colors.white : Colors.white38,
+                        size: 17,
+                      ),
                     ),
                   ),
                   if (qty > 0)

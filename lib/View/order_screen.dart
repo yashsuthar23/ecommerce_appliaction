@@ -38,6 +38,21 @@ class _OrderScreenState extends State<OrderScreen> {
   final RxString dateFilter = 'All Time'.obs;
 
   @override
+  void initState() {
+    super.initState();
+    // 🆕 FIX: OrderController is a GetX singleton whose onInit() only runs
+    // once for its whole lifetime. If it got created before login (e.g. an
+    // earlier navigation to this screen, or an app-level binding) its first
+    // fetch may have run without a valid auth token, leaving myOrderList
+    // empty forever until the app is fully restarted (which creates a fresh
+    // controller). Force a refetch every time this screen opens so it's
+    // never stuck showing a stale/empty state right after login.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.loadMyOrders();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -72,6 +87,18 @@ class _OrderScreenState extends State<OrderScreen> {
     return grandTotal < 0 ? 0.0 : grandTotal;
   }
 
+  // 🆕 Wallet-aware helpers — `getOrderGrandTotal` keeps meaning "value of
+  // the order" (unchanged, so nothing else that depends on it breaks).
+  // These derive the wallet-adjusted "amount actually paid" on top of it.
+  double getOrderWalletUsed(Datum order) {
+    return order.walletAmount ?? 0;
+  }
+
+  double getOrderAmountPaid(Datum order) {
+    final paid = getOrderGrandTotal(order) - getOrderWalletUsed(order);
+    return paid < 0 ? 0 : paid;
+  }
+
   List<Datum> getFilteredOrders() {
     List<Datum> orders = controller.myOrderList.where((order) {
       final status = order.orderStatus?.toLowerCase() ?? "";
@@ -83,10 +110,28 @@ class _OrderScreenState extends State<OrderScreen> {
     }).toList();
 
     if (searchQuery.value.trim().isNotEmpty) {
-      final query = searchQuery.value.trim().replaceAll('#', '').toLowerCase();
+      final query = searchQuery.value
+          .trim()
+          .replaceAll('#', '')
+          .toLowerCase();
+
       orders = orders.where((order) {
-        final orderIdString = order.id?.toString().toLowerCase() ?? '';
-        return orderIdString.contains(query);
+        // Order ID
+        final orderId = order.id?.toString().toLowerCase() ?? '';
+
+        // Order Status
+        final status = order.orderStatus?.toLowerCase() ?? '';
+
+        // Product Name
+        final productNames = order.cart?.items.values
+            .map((item) => item.name?.toLowerCase() ?? '')
+            .join(' ') ??
+            '';
+
+        // Search in Order ID + Status + Product Name
+        return orderId.contains(query) ||
+            status.contains(query) ||
+            productNames.contains(query);
       }).toList();
     }
 
@@ -925,6 +970,8 @@ class _OrderScreenState extends State<OrderScreen> {
                       itemBuilder: (context, index) {
                         final order = filteredList[index];
                         final grandTotal = getOrderGrandTotal(order);
+                        final walletUsed = getOrderWalletUsed(order); // 🆕
+                        final amountPaid = getOrderAmountPaid(order); // 🆕
                         final itemsList =
                             order.cart?.items.values.toList() ?? [];
                         final currency = order.currencySign ?? '\$';
@@ -963,7 +1010,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                         const SizedBox(width: 18),
                                         _infoCell(
                                           "Total",
-                                          "$currency${grandTotal.toStringAsFixed(2)}",
+                                          "$currency${(walletUsed > 0 ? amountPaid : grandTotal).toStringAsFixed(2)}",
                                         ),
                                         const Spacer(),
                                         _infoCell(
@@ -1012,6 +1059,34 @@ class _OrderScreenState extends State<OrderScreen> {
                                     ],
                                   ),
                                 ),
+
+                                /// ============ WALLET INDICATOR (🆕) ============
+                                if (walletUsed > 0)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.account_balance_wallet_rounded,
+                                          color: Colors.tealAccent,
+                                          size: 13,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          "$currency${walletUsed.toStringAsFixed(2)} paid via Wallet",
+                                          style: const TextStyle(
+                                            color: Colors.tealAccent,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
 
                                 /// ============ PRODUCT LIST (all items, Amazon-style) ============
                                 Padding(

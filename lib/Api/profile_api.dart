@@ -180,7 +180,7 @@ class ProfileApi {
         print("SANITIZED UPLOAD FILENAME => ${safeFile.path}");
         request.files.add(
           await http.MultipartFile.fromPath(
-            'photo', // 📌 Server side Image field key (e.g., photo / image / avatar)
+            'image',
             safeFile.path,
           ),
         );

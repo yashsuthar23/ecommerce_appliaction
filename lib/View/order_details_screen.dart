@@ -22,6 +22,9 @@ class OrderDetailScreen extends StatelessWidget {
   static const Color darkBgTop = Color(0xff071B34);
   static const Color darkBgMid = Color(0xff0B4F4A);
   static const Color darkBgBottom = Color(0xff169B8F);
+  // 🆕 Wallet accent — distinct from primaryCyan so wallet-specific rows
+  // read as a separate category from the app's regular teal accents.
+  static const Color walletAccent = Colors.tealAccent;
 
   /// ================= IMAGE URL =================
   String imageUrl(String? path) {
@@ -51,8 +54,22 @@ class OrderDetailScreen extends StatelessWidget {
 
   /// Grand Total = Subtotal + Shipping - Discount (no tax),
   /// matching PaymentScreen's `total` and OrderScreen's `getOrderGrandTotal()`.
+  /// This stays the "value of the order" figure everywhere — wallet usage
+  /// never changes what Grand Total means, only what's shown alongside it.
   double getGrandTotal(double subtotal, double shipping, double discount) {
     return (subtotal + shipping) - discount;
+  }
+
+  // 🆕 How much of this order's Grand Total was covered by wallet balance.
+  double getWalletUsed() {
+    return order.walletAmount ?? 0;
+  }
+
+  // 🆕 What was actually paid via gateway/cash after wallet is subtracted —
+  // this is what "Amount Paid" shows once wallet has been applied.
+  double getAmountPaid(double grandTotal, double walletUsed) {
+    final paid = grandTotal - walletUsed;
+    return paid < 0 ? 0 : paid;
   }
 
   /// ================= NUMBER TO WORDS (Amount in Words) =================
@@ -163,9 +180,10 @@ class OrderDetailScreen extends StatelessWidget {
 
   Future<void> _downloadOrderPDF(BuildContext context) async {
     try {
-      final regular = await PdfGoogleFonts.notoSansRegular();
-      final bold = await PdfGoogleFonts.notoSansBold();
-
+      final regularData = await rootBundle.load("assets/fonts/Roboto-Regular.ttf");
+      final boldData = await rootBundle.load("assets/fonts/Roboto-Bold.ttf");
+      final regular = pw.Font.ttf(regularData);
+      final bold = pw.Font.ttf(boldData);
       final pdf = pw.Document(
         theme: pw.ThemeData.withFont(
           base: regular,
@@ -183,6 +201,8 @@ class OrderDetailScreen extends StatelessWidget {
       final shippingFee = getShippingFee();
       final discount = getDiscount();
       final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
+      final walletUsed = getWalletUsed(); // 🆕
+      final amountPaid = getAmountPaid(grandTotal, walletUsed); // 🆕
       final invoiceDate = order.createdAt ?? DateTime.now();
 
       // ---- QR payload: item id, item name & qty, phone, address, total ----
@@ -226,7 +246,10 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
         final url = imageUrl(item.photo);
         if (url.isEmpty || productImages.containsKey(url)) continue;
         try {
-          final res = await http.get(Uri.parse(url));
+          final res = await http
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 5));
+
           if (res.statusCode == 200) {
             productImages[url] = pw.MemoryImage(res.bodyBytes);
           }
@@ -643,7 +666,10 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        "${_numberToWords(grandTotal.round())} Only",
+                        // 🆕 Words match whichever figure is actually shown
+                        // as the bottom-line total (Amount Paid if wallet
+                        // was used, otherwise Grand Total).
+                        "${_numberToWords((walletUsed > 0 ? amountPaid : grandTotal).round())} Only",
                         style: pw.TextStyle(
                           fontWeight: pw.FontWeight.bold,
                           fontSize: 9,
@@ -709,20 +735,44 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                             ),
                           ],
                         ),
+                        // 🆕 Wallet Used row — only present when wallet was
+                        // applied to this order.
+                        if (walletUsed > 0) ...[
+                          pw.SizedBox(height: 4),
+                          pw.Row(
+                            mainAxisAlignment:
+                            pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                "Wallet Used",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                              pw.Text(
+                                "-$cSign${walletUsed.toStringAsFixed(2)}",
+                                style: pw.TextStyle(
+                                  fontSize: 9,
+                                  color: PdfColors.teal700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         pw.SizedBox(height: 8),
                         pw.Divider(color: borderColor),
                         pw.Row(
                           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                           children: [
                             pw.Text(
-                              "GRAND TOTAL",
+                              // 🆕 Label swaps once wallet has covered part
+                              // of the order.
+                              walletUsed > 0 ? "AMOUNT PAID" : "GRAND TOTAL",
                               style: pw.TextStyle(
                                 fontWeight: pw.FontWeight.bold,
                                 fontSize: 12,
                               ),
                             ),
                             pw.Text(
-                              "$cSign${grandTotal.toStringAsFixed(2)}",
+                              "$cSign${(walletUsed > 0 ? amountPaid : grandTotal).toStringAsFixed(2)}",
                               style: pw.TextStyle(
                                 fontWeight: pw.FontWeight.bold,
                                 fontSize: 15,
@@ -1004,6 +1054,8 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
       final shippingFee = getShippingFee();
       final discount = getDiscount();
       final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
+      final walletUsed = getWalletUsed(); // 🆕
+      final amountPaid = getAmountPaid(grandTotal, walletUsed); // 🆕
 
       String itemsText = products
           .map(
@@ -1024,10 +1076,10 @@ $itemsText
 
 💵 *Bill Breakdown:*
 - Subtotal: $cSign${subtotal.toStringAsFixed(2)}
-• Delivery: ${shippingFee == 0 ? "FREE" : "$cSign${shippingFee.toStringAsFixed(2)}"}
-${discount > 0 ? "• Discount: -$cSign${discount.toStringAsFixed(2)}\n" : ""}
+- Delivery: ${shippingFee == 0 ? "FREE" : "$cSign${shippingFee.toStringAsFixed(2)}"}
+${discount > 0 ? "• Discount: -$cSign${discount.toStringAsFixed(2)}\n" : ""}${walletUsed > 0 ? "• Wallet Used: -$cSign${walletUsed.toStringAsFixed(2)}\n" : ""}
 ---------------------------
-💰 *Grand Total:* *$cSign${grandTotal.toStringAsFixed(2)}*
+💰 *${walletUsed > 0 ? "Amount Paid" : "Grand Total"}:* *$cSign${(walletUsed > 0 ? amountPaid : grandTotal).toStringAsFixed(2)}*
 
 📍 *Shipping Address:*
 ${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}
@@ -1074,6 +1126,8 @@ Thank you for shopping with us! 🎉
     final shippingFee = getShippingFee();
     final discount = getDiscount();
     final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
+    final walletUsed = getWalletUsed(); // 🆕
+    final amountPaid = getAmountPaid(grandTotal, walletUsed); // 🆕
     final isCancelled = order.orderStatus?.toLowerCase() == "cancelled";
     final isDelivered =
         order.orderStatus?.toLowerCase() == "delivered" ||
@@ -1254,6 +1308,29 @@ Thank you for shopping with us! 🎉
                             ),
                           ],
                         ),
+                        // 🆕 Small wallet-used indicator right under the
+                        // Payment Method row, visible without scrolling to
+                        // the totals block below.
+                        if (walletUsed > 0) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.account_balance_wallet_rounded,
+                                color: walletAccent,
+                                size: 15,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                "$cSign${walletUsed.toStringAsFixed(2)} paid via Wallet",
+                                style: TextStyle(
+                                  color: walletAccent,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         _summaryRow(
                           "Payment Status",
@@ -1285,10 +1362,23 @@ Thank you for shopping with us! 🎉
                             valueColor: Colors.greenAccent,
                           ),
                         ],
+                        // 🆕 Wallet Used row — only shown for orders that
+                        // actually redeemed wallet balance.
+                        if (walletUsed > 0) ...[
+                          const SizedBox(height: 8),
+                          _summaryRow(
+                            "Wallet Used",
+                            "-$cSign${walletUsed.toStringAsFixed(0)}",
+                            valueColor: walletAccent,
+                          ),
+                        ],
                         const Divider(color: Colors.white24, height: 24),
                         _summaryRow(
-                          "Grand Total",
-                          "$cSign${grandTotal.toStringAsFixed(0)}",
+                          // 🆕 Label + value swap to "Amount Paid" once
+                          // wallet has covered part of the order; otherwise
+                          // unchanged ("Grand Total").
+                          walletUsed > 0 ? "Amount Paid" : "Grand Total",
+                          "$cSign${(walletUsed > 0 ? amountPaid : grandTotal).toStringAsFixed(0)}",
                           bold: true,
                           valueColor: primaryCyan,
                         ),

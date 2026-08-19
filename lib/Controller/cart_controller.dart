@@ -10,9 +10,9 @@ class CartController extends GetxController {
   RxDouble discountAmount = 0.0.obs;
   RxString appliedCouponCode = "".obs;
 
-  // NEW: whether a "free shipping" coupon (e.g. FREESHIP) is currently
-  // active. Cart screen used to track this only in local widget state,
-  // so `shipping`/`total` below never reflected it — meaning Razorpay was
+  // Whether a "free shipping" coupon (e.g. FREESHIP) is currently active.
+  // Cart screen used to track this only in local widget state, so
+  // `shipping`/`total` below never reflected it — meaning Razorpay was
   // charged the full ₹5 shipping even when free shipping was applied.
   RxBool freeShippingApplied = false.obs;
 
@@ -51,7 +51,7 @@ class CartController extends GetxController {
     cartItems.refresh();
   }
 
-  // NEW: called by the Cart screen when a shipping-type coupon
+  // Called by the Cart screen when a shipping-type coupon
   // (e.g. FREESHIP) is applied or removed.
   void setFreeShipping(bool value) {
     freeShippingApplied.value = value;
@@ -143,9 +143,14 @@ class CartController extends GetxController {
     cartItems.refresh();
   }
 
+  // Matches by itemId instead of object identity — increaseQty/decreaseQty/
+  // addToCart all replace the CartItem instance at an index, so a stale
+  // object reference (e.g. captured before a qty change happened mid
+  // remove-animation) would silently fail to find the item and remove
+  // nothing. itemId is stable across those replacements.
   void removeCartItem(CartItem itemToRemove) {
     final index = cartItems.indexWhere(
-          (item) => identical(item, itemToRemove),
+          (item) => item.itemId == itemToRemove.itemId,
     );
 
     if (index != -1) {
@@ -163,6 +168,7 @@ class CartController extends GetxController {
 
     cartItems.refresh();
   }
+
   void clearCart() {
     cartItems.clear();
     totalCount.value = 0;
@@ -182,10 +188,9 @@ class CartController extends GetxController {
     return freeShippingApplied.value ? 0 : 5;
   }
 
-  // NEW: same "8% off when qty >= 3" rule the Cart screen shows per item —
+  // Same "8% off when qty >= 3" rule the Cart screen shows per item —
   // pulled into the controller so the amount charged via Razorpay actually
-  // matches what the user saw on the Cart screen. Previously this only
-  // lived in cart_screen.dart's local helpers and never reduced `total`.
+  // matches what the user saw on the Cart screen.
   double get bulkDiscount {
     double total = 0;
     for (final item in cartItems) {

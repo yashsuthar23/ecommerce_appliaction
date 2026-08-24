@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'login_screen.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
-  static const Color primary = Color(0xFF0F766E);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color secondary = Color(0xFF14B8A6);
 
   @override
@@ -74,18 +76,41 @@ class _HomePageState extends State<HomePage>
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final List<Color> bgGradient = isDark
+        ? const [Color(0xFF0F172A), Color(0xFF134E4A), Color(0xFF0F766E)]
+        : const [Color(0xFFEFFBF9), Color(0xFFDCF3EE), Color(0xFFC7E9E1)];
+
+    final Color onBg = isDark ? Colors.white : const Color(0xFF0B2530);
+    final Color onBgMuted = isDark
+        ? Colors.white.withOpacity(.75)
+        : const Color(0xFF33555A);
+    final Color onBgFaint = isDark
+        ? Colors.white.withOpacity(.6)
+        : const Color(0xFF5E7B7F);
+    final Color glowColor = isDark
+        ? Colors.white.withOpacity(.05)
+        : HomePage.primary.withOpacity(.06);
+    final Color glowColorAlt = isDark
+        ? Colors.white.withOpacity(.04)
+        : HomePage.primary.withOpacity(.05);
+    final Color logoTileBg = isDark ? Colors.white : Colors.white;
+    final Color cardBg = isDark
+        ? Colors.white.withOpacity(.08)
+        : Colors.white;
+    final Color cardBorder = isDark
+        ? Colors.white.withOpacity(.10)
+        : const Color(0xFFD8EDEA);
+
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF0F172A),
-              Color(0xFF134E4A),
-              Color(0xFF0F766E),
-            ],
+            colors: bgGradient,
           ),
         ),
         child: SafeArea(
@@ -116,7 +141,7 @@ class _HomePageState extends State<HomePage>
                   height: 280,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(.05),
+                    color: glowColor,
                   ),
                 ),
               ),
@@ -146,7 +171,7 @@ class _HomePageState extends State<HomePage>
                   height: 300,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(.04),
+                    color: glowColorAlt,
                   ),
                 ),
               ),
@@ -186,7 +211,7 @@ class _HomePageState extends State<HomePage>
                           width: 130,
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: logoTileBg,
                             borderRadius: BorderRadius.circular(32),
                             boxShadow: [
                               BoxShadow(
@@ -214,11 +239,11 @@ class _HomePageState extends State<HomePage>
                       opacity: _fade(0.20, 0.50),
                       child: SlideTransition(
                         position: _slide(0.20, 0.50),
-                        child: const Text(
+                        child: Text(
                           "eMart\nShop Smarter\nLive Better",
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.white,
+                            color: onBg,
                             fontSize: 38,
                             fontWeight: FontWeight.w800,
                             height: 1.2,
@@ -242,7 +267,7 @@ class _HomePageState extends State<HomePage>
                               "and lifestyle products from top brands.",
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.white.withOpacity(.75),
+                            color: onBgMuted,
                             fontSize: 16,
                             height: 1.55,
                           ),
@@ -264,11 +289,9 @@ class _HomePageState extends State<HomePage>
                           width: double.infinity,
                           padding: const EdgeInsets.all(24),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(.08),
+                            color: cardBg,
                             borderRadius: BorderRadius.circular(30),
-                            border: Border.all(
-                              color: Colors.white.withOpacity(.10),
-                            ),
+                            border: Border.all(color: cardBorder),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withOpacity(.08),
@@ -402,7 +425,7 @@ class _HomePageState extends State<HomePage>
                         "Trusted by thousands of shoppers",
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(.6),
+                          color: onBgFaint,
                           fontSize: 13,
                           letterSpacing: 1,
                         ),
@@ -450,6 +473,13 @@ class _AnimatedButtonState extends State<_AnimatedButton> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color outlineColor = isDark ? Colors.white : HomePage.primary;
+    final Color outlineHoverFill = isDark
+        ? Colors.white.withOpacity(.08)
+        : HomePage.primary.withOpacity(.08);
+    final Color outlineTextColor = isDark ? Colors.white : HomePage.primary;
+
     final Animation<double> animation = CurvedAnimation(
       parent: widget.animationController,
       curve: Interval(
@@ -509,16 +539,16 @@ class _AnimatedButtonState extends State<_AnimatedButton> {
                 decoration: widget.isOutlined
                     ? BoxDecoration(
                   color: _isHovered
-                      ? Colors.white.withOpacity(.08)
+                      ? outlineHoverFill
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: Colors.white,
+                    color: outlineColor,
                     width: _isHovered ? 2 : 1.5,
                   ),
                 )
                     : BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient:  LinearGradient(
                     colors: [
                       HomePage.secondary,
                       HomePage.primary,
@@ -540,7 +570,7 @@ class _AnimatedButtonState extends State<_AnimatedButton> {
                   child: AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 200),
                     style: TextStyle(
-                      color: Colors.white,
+                      color: widget.isOutlined ? outlineTextColor : Colors.white,
                       fontSize: _isHovered ? 18 : 17,
                       fontWeight: FontWeight.bold,
                     ),

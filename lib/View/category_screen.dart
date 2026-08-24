@@ -43,6 +43,8 @@ import '../controller/product_controller.dart';
 import '../Controller/profile_controller.dart';
 
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class MenClothingScreen extends StatelessWidget {
   const MenClothingScreen({super.key});
 
@@ -87,8 +89,107 @@ class CategoryScreen extends StatefulWidget {
 
 class _CategoryScreenState extends State<CategoryScreen>
     with TickerProviderStateMixin {
-  static const Color primary = Color(0xFF18C4B8);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF081C2C);
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  Color _fieldBg = Colors.white.withOpacity(.10);
+  List<Color> _bgGradient = const [
+    Color(0xFF081C2C),
+    Color(0xFF0D3B3B),
+    Color(0xFF16786E),
+  ];
+
+  // ===== Theme-aware "surface" colors =====
+  // These back the section-card wrapper (Flash Sale / Customer Favourites /
+  // Popular Products / Recently Viewed), the individual product tiles, and
+  // the bottom nav bar. Previously these three widgets were hardcoded to
+  // the dark navy palette (0xFF0B2734 / 0xFF0F2E3B) no matter the theme,
+  // which is why switching to light theme left the top bar light but
+  // everything below it still dark. They now flip along with _isDark.
+  List<Color> _surfaceGradient = const [
+    Color(0xFF0B2734),
+    Color(0xFF0B2734),
+  ];
+  Color _surfaceSolid = const Color(0xFF0F2E3B);
+  Color _navBg = const Color(0xFF0B2734);
+
+  // ===== Fixed colors for the LocationPicker bottom sheet =====
+  // The sheet's own surface (its background container) is theme-aware, but
+  // its content still needs sensible on-surface colors passed down since
+  // it's a standalone widget that no longer hardcodes dark navy.
+  Color _sheetBg = const Color(0xFF0B2734);
+  Color _sheetText = Colors.white;
+  Color _sheetTextMuted = Colors.white54;
+  Color _sheetTextFaint = Colors.white38;
+  Color _sheetFieldBg = Colors.white.withOpacity(.08);
+  Color _sheetDivider = Colors.white12;
+  Color _sheetHandle = Colors.white24;
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _fieldBg = Colors.white.withOpacity(.10);
+      _bgGradient = const [
+        Color(0xFF081C2C),
+        Color(0xFF0D3B3B),
+        Color(0xFF16786E),
+      ];
+      _surfaceGradient = [
+        const Color(0xFF0B2734).withOpacity(0.92),
+        const Color(0xFF0B2734).withOpacity(0.72),
+      ];
+      _surfaceSolid = const Color(0xFF0F2E3B);
+      _navBg = const Color(0xFF0B2734).withOpacity(0.92);
+
+      _sheetBg = const Color(0xFF0B2734);
+      _sheetText = Colors.white;
+      _sheetTextMuted = Colors.white54;
+      _sheetTextFaint = Colors.white38;
+      _sheetFieldBg = Colors.white.withOpacity(.08);
+      _sheetDivider = Colors.white12;
+      _sheetHandle = Colors.white24;
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldBg = const Color(0xFFF1FAF8);
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+      _surfaceGradient = [
+        Colors.white,
+        const Color(0xFFF3FBF9),
+      ];
+      _surfaceSolid = Colors.white;
+      _navBg = Colors.white.withOpacity(0.92);
+
+      _sheetBg = Colors.white;
+      _sheetText = const Color(0xFF0B2530);
+      _sheetTextMuted = const Color(0xFF4B6B70);
+      _sheetTextFaint = const Color(0xFF8FA8AB);
+      _sheetFieldBg = const Color(0xFFF1FAF8);
+      _sheetDivider = const Color(0xFFD8EDEA);
+      _sheetHandle = const Color(0xFFD8EDEA);
+    }
+  }
 
   static const String _kRecentlyViewedKey = "recently_viewed_product_ids";
   static const String _kDeliveryLocationKey = "delivery_location";
@@ -338,7 +439,9 @@ class _CategoryScreenState extends State<CategoryScreen>
 
   /// Opens the Amazon/Flipkart-style delivery location picker — used for
   /// manually CHANGING the location later. Auto-detect on open is handled
-  /// by _initDeliveryLocation above.
+  /// by _initDeliveryLocation above. Theme colors are passed down so the
+  /// sheet matches the app's current light/dark theme instead of always
+  /// rendering dark navy.
   void _openLocationPicker() {
     showModalBottomSheet(
       context: context,
@@ -354,6 +457,13 @@ class _CategoryScreenState extends State<CategoryScreen>
         opacity: const AlwaysStoppedAnimation(1.0),
         child: _LocationPickerSheet(
           primary: primary,
+          sheetBg: _sheetBg,
+          textColor: _sheetText,
+          textMuted: _sheetTextMuted,
+          textFaint: _sheetTextFaint,
+          fieldBg: _sheetFieldBg,
+          dividerColor: _sheetDivider,
+          handleColor: _sheetHandle,
           onLocationSelected: (label, pincode) {
             _saveDeliveryLocation(label, pincode: pincode);
           },
@@ -405,20 +515,22 @@ class _CategoryScreenState extends State<CategoryScreen>
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       key: _scaffoldKey,
       extendBody: true,
-      backgroundColor: darkBg,
+      backgroundColor: _isDark ? darkBg : const Color(0xFFEFFBF9),
       drawer: _buildDrawer(),
       onDrawerChanged: (isOpened) {
         if (isOpened) setState(() => _drawerOpenTick++);
       },
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF081C2C), Color(0xFF0D3B3B), Color(0xFF16786E)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
@@ -508,11 +620,11 @@ class _CategoryScreenState extends State<CategoryScreen>
         position: _topBarSlide,
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 25),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFF081C2C), Color(0xFF0D3B3B), Color(0xFF16786E)],
+              colors: _bgGradient,
             ),
             borderRadius: BorderRadius.only(
               bottomLeft: Radius.circular(35),
@@ -531,15 +643,15 @@ class _CategoryScreenState extends State<CategoryScreen>
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.12),
+                        color: _cardBg,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: Colors.white.withOpacity(.08),
+                          color: _cardBorder,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.menu_rounded,
-                        color: Colors.white,
+                        color: _onBg,
                       ),
                     ),
                   ),
@@ -557,16 +669,16 @@ class _CategoryScreenState extends State<CategoryScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white70,
+                          style: TextStyle(
+                            color: _onBgMuted,
                             fontSize: 13,
                           ),
                         ),
                         const SizedBox(height: 3),
-                        const Text(
+                        Text(
                           "E-Commerce",
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _onBg,
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
                           ),
@@ -582,15 +694,15 @@ class _CategoryScreenState extends State<CategoryScreen>
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.12),
+                        color: _cardBg,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: Colors.white.withOpacity(.08),
+                          color: _cardBorder,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.notifications_none_rounded,
-                        color: Colors.white,
+                        color: _onBg,
                       ),
                     ),
                   ),
@@ -607,20 +719,20 @@ class _CategoryScreenState extends State<CategoryScreen>
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.location_on_rounded,
                           color: primary,
                           size: 18,
                         ),
                         const SizedBox(width: 6),
-                        const Text(
+                        Text(
                           "Deliver to:",
-                          style: TextStyle(color: Colors.white60, fontSize: 13),
+                          style: TextStyle(color: _onBgFaint, fontSize: 13),
                         ),
                         const Spacer(),
-                        const Icon(
+                        Icon(
                           Icons.keyboard_arrow_down_rounded,
-                          color: Colors.white60,
+                          color: _onBgFaint,
                           size: 18,
                         ),
                       ],
@@ -631,21 +743,21 @@ class _CategoryScreenState extends State<CategoryScreen>
                     // e.g. "Bodakdev, Ahmedabad, Gujarat – 380054, India" shows
                     // in full, same as Amazon/Flipkart.
                     _isAutoDetectingLocation
-                        ? const Row(
+                        ? Row(
                       children: [
                         SizedBox(
                           width: 12,
                           height: 12,
                           child: CircularProgressIndicator(
                             strokeWidth: 1.6,
-                            color: Colors.white70,
+                            color: _onBgMuted,
                           ),
                         ),
                         SizedBox(width: 8),
                         Text(
                           "Detecting location...",
                           style: TextStyle(
-                            color: Colors.white60,
+                            color: _onBgFaint,
                             fontSize: 13,
                           ),
                         ),
@@ -658,8 +770,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                       deliveryLocation,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: _onBg,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         height: 1.3,
@@ -677,21 +789,21 @@ class _CategoryScreenState extends State<CategoryScreen>
                   height: 58,
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.10),
+                    color: _fieldBg,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withOpacity(.12)),
+                    border: Border.all(color: _cardBg),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.search, color: Colors.white70),
+                      Icon(Icons.search, color: _onBgMuted),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           "Search products...",
-                          style: TextStyle(color: Colors.white70, fontSize: 15),
+                          style: TextStyle(color: _onBgMuted, fontSize: 15),
                         ),
                       ),
-                      Icon(Icons.mic_none_rounded, color: Colors.white70),
+                      Icon(Icons.mic_none_rounded, color: _onBgMuted),
                     ],
                   ),
                 ),
@@ -706,17 +818,20 @@ class _CategoryScreenState extends State<CategoryScreen>
   /// ================= BANNER =================
   /// Uses AspectRatio (instead of a fixed pixel height) so the banner image
   /// keeps the same visible proportion on every device/screen width, and
-  /// matches the crop behaviour of AllCategoriesScreen's banner. Previously
-  /// this used a fixed `SizedBox(height: 230)` which, combined with
-  /// BoxFit.cover, cropped more of the image on some screens than the
-  /// all-categories screen (height: 200) did — that mismatch is what caused
-  /// "banner cut thay 6 categories ma pan all categories ma nahi thatu".
+  /// matches the crop behaviour of AllCategoriesScreen's banner.
+  ///
+  /// NOTE on colors: the title/details text here sits on top of a fixed
+  /// black gradient overlay drawn over the banner photo (see the Container
+  /// with the black-opacity gradient below) — that overlay never changes
+  /// with theme, so the text must stay a fixed white/near-white instead of
+  /// following `_onBg`/`_onBgMuted`. Using the theme colors here was the
+  /// bug that made the banner caption go dark-on-dark in light theme.
   Widget _banner() {
     return Obx(() {
       if (bannerController.isLoading.value) {
         return AspectRatio(
           aspectRatio: _bannerAspectRatio,
-          child: const Center(child: CircularProgressIndicator(color: primary)),
+          child: Center(child: CircularProgressIndicator(color: primary)),
         );
       }
 
@@ -724,10 +839,10 @@ class _CategoryScreenState extends State<CategoryScreen>
       if (sliders.isEmpty) {
         return AspectRatio(
           aspectRatio: _bannerAspectRatio,
-          child: const Center(
+          child: Center(
             child: Text(
               "No Banner Found",
-              style: TextStyle(color: Colors.white),
+              style: TextStyle(color: _onBg),
             ),
           ),
         );
@@ -799,8 +914,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                                 item.details,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white70,
+                                style: TextStyle(
+                                  color: Colors.white.withOpacity(0.8),
                                   fontSize: 13,
                                 ),
                               ),
@@ -825,7 +940,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                 height: 8,
                 width: currentPage == index ? 24 : 8,
                 decoration: BoxDecoration(
-                  color: currentPage == index ? primary : Colors.white24,
+                  color: currentPage == index ? primary : _onBgFainter,
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
@@ -845,11 +960,11 @@ class _CategoryScreenState extends State<CategoryScreen>
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.2,
-                color: Colors.white,
+                color: _onBg,
               ),
             ),
           ),
@@ -863,7 +978,7 @@ class _CategoryScreenState extends State<CategoryScreen>
               onPressed: onTap,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   Text(
                     "View All",
                     style: TextStyle(
@@ -917,11 +1032,11 @@ class _CategoryScreenState extends State<CategoryScreen>
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.1,
-                      color: Colors.white,
+                      color: _onBg,
                     ),
                   ),
                 ),
@@ -941,14 +1056,14 @@ class _CategoryScreenState extends State<CategoryScreen>
               children: [
                 Text(
                   actionLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: primary,
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
                 const SizedBox(width: 2),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   color: primary,
                   size: 16,
@@ -965,6 +1080,9 @@ class _CategoryScreenState extends State<CategoryScreen>
   /// Same border/background treatment as the bottom nav bar, reused across
   /// every horizontal section (Flash Sale, Customer Favourites, Popular
   /// Products, Recently Viewed) so they all look visually consistent.
+  /// Colors now come from `_surfaceGradient` (set in `_refreshTheme`) so
+  /// this wrapper turns white/glassy in light theme instead of always
+  /// rendering the dark navy card.
   Widget _sectionCardWrapper({required Widget child}) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -974,15 +1092,12 @@ class _CategoryScreenState extends State<CategoryScreen>
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFF0B2734).withOpacity(0.92),
-            const Color(0xFF0B2734).withOpacity(0.72),
-          ],
+          colors: _surfaceGradient,
         ),
-        border: Border.all(color: Colors.white.withOpacity(0.10), width: 1),
+        border: Border.all(color: _cardBorder, width: 1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.22),
+            color: Colors.black.withOpacity(_isDark ? 0.22 : 0.06),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -996,19 +1111,19 @@ class _CategoryScreenState extends State<CategoryScreen>
   Widget _categoryHorizontalRow() {
     return Obx(() {
       if (categoryController.isLoading.value) {
-        return const SizedBox(
+        return SizedBox(
           height: 95,
           child: Center(child: CircularProgressIndicator(color: primary)),
         );
       }
 
       if (categoryController.categoryList.isEmpty) {
-        return const SizedBox(
+        return SizedBox(
           height: 95,
           child: Center(
             child: Text(
               "No Categories Found",
-              style: TextStyle(color: Colors.white),
+              style: TextStyle(color: _onBg),
             ),
           ),
         );
@@ -1066,7 +1181,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.85),
+                          color: _onBg.withOpacity(0.85),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1092,6 +1207,9 @@ class _CategoryScreenState extends State<CategoryScreen>
             icon: Icons.bolt_rounded,
             iconColor: const Color(0xFFFF5252),
             title: "Flash Sale",
+            // The timer chip's background is a fixed `Colors.redAccent`
+            // regardless of theme, so its text must stay fixed white too —
+            // using `_onBg` here made the countdown unreadable in light mode.
             tag: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -1117,7 +1235,7 @@ class _CategoryScreenState extends State<CategoryScreen>
             height: 320,
             child: Obx(() {
               if (productController.isLoading.value) {
-                return const Center(
+                return Center(
                   child: CircularProgressIndicator(color: primary),
                 );
               }
@@ -1158,6 +1276,9 @@ class _CategoryScreenState extends State<CategoryScreen>
   }
 
   /// =================  PROMO DISCOUNT =================
+  /// This card's background is a fixed pink/red gradient no matter the
+  /// theme, so all text and the "Claim Now" chip inside it must stay fixed
+  /// colors too — that's what makes it readable in both themes.
   Widget _promoDiscountBanner() {
     return GestureDetector(
       onTap: () => Get.to(() => const OffersScreen()),
@@ -1185,21 +1306,21 @@ class _CategoryScreenState extends State<CategoryScreen>
           ),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       "BIG FASHION WEEK!",
                       style: TextStyle(
-                        color: Colors.white70,
+                        color: Colors.white.withOpacity(0.85),
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1,
                       ),
                     ),
-                    SizedBox(height: 5),
-                    Text(
+                    const SizedBox(height: 5),
+                    const Text(
                       "Get Flat 50% OFF\non Clothes & More",
                       style: TextStyle(
                         color: Colors.white,
@@ -1252,7 +1373,7 @@ class _CategoryScreenState extends State<CategoryScreen>
             height: 320,
             child: Obx(() {
               if (productController.isLoading.value) {
-                return const Center(
+                return Center(
                   child: CircularProgressIndicator(color: primary),
                 );
               }
@@ -1289,7 +1410,7 @@ class _CategoryScreenState extends State<CategoryScreen>
             height: 320,
             child: Obx(() {
               if (productController.isLoading.value) {
-                return const Center(
+                return Center(
                   child: CircularProgressIndicator(color: primary),
                 );
               }
@@ -1465,6 +1586,9 @@ class _CategoryScreenState extends State<CategoryScreen>
   }
 
   /// ================= PRODUCT CARD =================
+  /// Tile background now comes from `_surfaceSolid` (set in
+  /// `_refreshTheme`) instead of a hardcoded dark navy, so cards turn white
+  /// in light theme instead of staying dark under a light top bar.
   Widget _horizontalProductCard(Data product, {bool showSaleBadge = false}) {
     final previousPrice = product.previousPrice ?? 0;
     final discountPrice = product.discountPrice ?? 0;
@@ -1488,12 +1612,12 @@ class _CategoryScreenState extends State<CategoryScreen>
         width: 190,
         margin: const EdgeInsets.only(right: 16),
         decoration: BoxDecoration(
-          color: const Color(0xFF0F2E3B),
+          color: _surfaceSolid,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
+          border: Border.all(color: _cardBorder, width: 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.25),
+              color: Colors.black.withOpacity(_isDark ? 0.25 : 0.08),
               blurRadius: 14,
               offset: const Offset(0, 6),
             ),
@@ -1518,8 +1642,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                       loadingBuilder: (context, child, progress) {
                         if (progress == null) return child;
                         return Container(
-                          color: Colors.white.withOpacity(0.04),
-                          child: const Center(
+                          color: _cardBorder,
+                          child: Center(
                             child: SizedBox(
                               width: 22,
                               height: 22,
@@ -1532,11 +1656,11 @@ class _CategoryScreenState extends State<CategoryScreen>
                         );
                       },
                       errorBuilder: (_, __, ___) => Container(
-                        color: Colors.white.withOpacity(0.04),
-                        child: const Center(
+                        color: _cardBorder,
+                        child: Center(
                           child: Icon(
                             Icons.image_not_supported_outlined,
-                            color: Colors.white30,
+                            color: _onBgFainter,
                             size: 36,
                           ),
                         ),
@@ -1554,8 +1678,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                           product.name ?? "",
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _onBg,
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,
                             height: 1.25,
@@ -1566,19 +1690,18 @@ class _CategoryScreenState extends State<CategoryScreen>
                           text: TextSpan(
                             children: [
                               TextSpan(
-                                text: "₹${discountPrice.toStringAsFixed(0)}",
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                text: "\$${discountPrice.toStringAsFixed(0)}",   // ₹ ne $ ma badli didhu
+                                style: TextStyle(
+                                  color: _onBg,
                                   fontSize: 19,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                               if (previousPrice > discountPrice)
                                 TextSpan(
-                                  text:
-                                  "  ₹${previousPrice.toStringAsFixed(0)}",
-                                  style: const TextStyle(
-                                    color: Colors.white38,
+                                  text: "  \$${previousPrice.toStringAsFixed(0)}",   // aa pan
+                                  style: TextStyle(
+                                    color: _onBgFainter,
                                     fontSize: 12,
                                     decoration: TextDecoration.lineThrough,
                                   ),
@@ -1618,6 +1741,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                 ),
               ],
             ),
+            // The "-X% OFF" badge sits on a fixed red chip, so its text
+            // stays fixed white regardless of theme.
             if (showSaleBadge &&
                 previousPrice > discountPrice &&
                 discountPercent > 0)
@@ -1657,6 +1782,9 @@ class _CategoryScreenState extends State<CategoryScreen>
   }
 
   /// =================  BOTTOM NAVIGATION BAR =================
+  /// Fill color now comes from `_navBg` (set in `_refreshTheme`) instead of
+  /// a hardcoded dark navy, so the nav bar turns white/light in light
+  /// theme instead of always staying dark.
   Widget _modernBottomNav() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
@@ -1680,12 +1808,12 @@ class _CategoryScreenState extends State<CategoryScreen>
               height: 80,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(40),
-                color: const Color(0xFF0B2734).withOpacity(0.92),
+                color: _navBg,
 
                 // ✨ Animated outer border
                 border: Border.all(
                   color: Color.lerp(
-                    Colors.white.withOpacity(0.10),
+                    _cardBorder,
                     primary.withOpacity(0.65),
                     t,
                   )!,
@@ -1752,7 +1880,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                   children: [
                     Icon(
                       Icons.shopping_cart_rounded,
-                      color: isSelected ? primary : Colors.white60,
+                      color: isSelected ? primary : _onBgFaint,
                       size: 24,
                     ),
                     if (count > 0)
@@ -1790,7 +1918,7 @@ class _CategoryScreenState extends State<CategoryScreen>
               })
                   : Icon(
                 icon,
-                color: isSelected ? primary : Colors.white60,
+                color: isSelected ? primary : _onBgFaint,
                 size: 24,
               ),
             ),
@@ -1801,7 +1929,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                 duration: const Duration(milliseconds: 200),
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: primary,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -1854,7 +1982,7 @@ class _CategoryScreenState extends State<CategoryScreen>
       ),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16.0),
-        child: Divider(color: Colors.white10),
+        child: Divider(color: Colors.white24),
       ),
       _drawerTile(Icons.logout_rounded, "Logout", () async {
         try {
@@ -1894,20 +2022,28 @@ class _CategoryScreenState extends State<CategoryScreen>
   }
 
 
+  // Fixed (theme-independent) colors for drawer tiles. The drawer surface
+  // itself is always dark (backgroundColor: darkBg above), so its text/
+  // icons must always be light — using the theme-flipping _onBg/_onBgMuted
+  // here caused near-invisible dark-gray-on-dark-navy text whenever the
+  // rest of the app was in light theme.
+  static const Color _drawerText = Colors.white;
+  static const Color _drawerIcon = Colors.white70;
+
   Widget _drawerTile(
       IconData icon,
       String title,
       VoidCallback onTap, {
-        Color iconColor = Colors.white70,
+        Color? iconColor,
       }) {
     return ListTile(
-      leading: Icon(icon, color: iconColor),
+      leading: Icon(icon, color: iconColor ?? _drawerIcon),
       title: Text(
         title,
         style: const TextStyle(
-          color: Colors.white,
+          color: _drawerText,
           fontSize: 15,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
       ),
       onTap: () {
@@ -2300,12 +2436,29 @@ class LocationHelper {
 }
 
 /// ================= Amazon/Flipkart-style location picker sheet =================
+/// Now theme-aware: the caller (`_CategoryScreenState`) passes down the
+/// current theme's surface/text colors instead of this sheet hardcoding
+/// dark navy + white text on every open regardless of the app's theme.
 class _LocationPickerSheet extends StatefulWidget {
   final Color primary;
+  final Color sheetBg;
+  final Color textColor;
+  final Color textMuted;
+  final Color textFaint;
+  final Color fieldBg;
+  final Color dividerColor;
+  final Color handleColor;
   final void Function(String label, String? pincode) onLocationSelected;
 
   const _LocationPickerSheet({
     required this.primary,
+    required this.sheetBg,
+    required this.textColor,
+    required this.textMuted,
+    required this.textFaint,
+    required this.fieldBg,
+    required this.dividerColor,
+    required this.handleColor,
     required this.onLocationSelected,
   });
 
@@ -2431,9 +2584,9 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.85,
         ),
-        decoration: const BoxDecoration(
-          color: Color(0xFF0B2734),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        decoration: BoxDecoration(
+          color: widget.sheetBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
         child: Column(
@@ -2445,24 +2598,24 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: widget.handleColor,
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "Choose your delivery location",
               style: TextStyle(
-                color: Colors.white,
+                color: widget.textColor,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               "Select a location to see product availability and delivery time.",
-              style: TextStyle(color: Colors.white54, fontSize: 12),
+              style: TextStyle(color: widget.textMuted, fontSize: 12),
             ),
             const SizedBox(height: 18),
 
@@ -2547,16 +2700,16 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
 
             const SizedBox(height: 20),
             Row(
-              children: const [
-                Expanded(child: Divider(color: Colors.white12)),
+              children: [
+                Expanded(child: Divider(color: widget.dividerColor)),
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Text(
                     "OR",
-                    style: TextStyle(color: Colors.white38, fontSize: 12),
+                    style: TextStyle(color: widget.textFaint, fontSize: 12),
                   ),
                 ),
-                Expanded(child: Divider(color: Colors.white12)),
+                Expanded(child: Divider(color: widget.dividerColor)),
               ],
             ),
             const SizedBox(height: 16),
@@ -2564,26 +2717,26 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
             TextField(
               controller: _searchController,
               onChanged: _onSearchChanged,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: widget.textColor),
               decoration: InputDecoration(
                 hintText: "Search area, city or pincode",
-                hintStyle: const TextStyle(color: Colors.white38),
-                prefixIcon: const Icon(Icons.search, color: Colors.white54),
+                hintStyle: TextStyle(color: widget.textFaint),
+                prefixIcon: Icon(Icons.search, color: widget.textMuted),
                 suffixIcon: _isSearching
-                    ? const Padding(
-                  padding: EdgeInsets.all(14),
+                    ? Padding(
+                  padding: const EdgeInsets.all(14),
                   child: SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white54,
+                      color: widget.textMuted,
                     ),
                   ),
                 )
                     : null,
                 filled: true,
-                fillColor: Colors.white.withOpacity(.08),
+                fillColor: widget.fieldBg,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -2597,20 +2750,20 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                 shrinkWrap: true,
                 itemCount: _results.length,
                 separatorBuilder: (_, __) =>
-                const Divider(color: Colors.white12, height: 1),
+                    Divider(color: widget.dividerColor, height: 1),
                 itemBuilder: (context, index) {
                   final item = _results[index];
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.location_on_outlined,
-                      color: Colors.white54,
+                      color: widget.textMuted,
                     ),
                     title: Text(
                       item['displayName'] ?? item['label'] ?? "",
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: TextStyle(color: widget.textColor, fontSize: 13),
                     ),
                     onTap: () {
                       widget.onLocationSelected(

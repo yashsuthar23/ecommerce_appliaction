@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'package:emart/Model/product_model.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
@@ -24,6 +25,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' as latlong;
 import 'emi_options_sheet.dart';
 import 'cart_screen.dart';
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 import 'category_screen.dart'; // for CategoryScreenHelpers.trackRecentlyViewed
 
 /// Small state machine used to morph the Add To Cart / Buy Now buttons
@@ -33,15 +36,65 @@ enum _CartButtonState { idle, loading, success }
 class ProductDetailsScreen extends StatefulWidget {
   final int productId;
 
-  const ProductDetailsScreen({super.key, required this.productId});
+  const ProductDetailsScreen({
+    super.key,
+    required this.productId,
+    Data? dummyProduct,
+  });
 
   @override
   State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
 }
 
 class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
-  static const Color primary = Color(0xFF19C5B8);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF081C2D);
+
+  bool _isDark = true;
+  bool _fbtAddedToCart = false;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  Color _fieldBg = Colors.white.withOpacity(.10);
+  List<Color> _bgGradient = const [
+    Color(0xFF081C2D),
+    Color(0xFF0F4C5C),
+    Color(0xFF19C5B8),
+  ];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _fieldBg = Colors.white.withOpacity(.10);
+      _bgGradient = const [
+        Color(0xFF081C2D),
+        Color(0xFF0F4C5C),
+        Color(0xFF19C5B8),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldBg = const Color(0xFFF1FAF8);
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
 
   // Store / warehouse location — update with your actual store coordinates
   static const double _storeLat = 23.0225; // apna actual store lat
@@ -361,7 +414,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     await Future.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
 
-    setState(() => _addToCartState = _CartButtonState.idle); // 🆕 back to idle — real state now comes from cart data
+    setState(
+      () => _addToCartState = _CartButtonState.idle,
+    ); // 🆕 back to idle — real state now comes from cart data
     Get.snackbar(
       "Success",
       "Product added to cart successfully",
@@ -786,52 +841,99 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     ];
   }
 
-  void _toggleEmiWidget(Product product) async {
+  void _toggleEmiWidget(Product product, {bool noCostOnly = false}) async {
+    // ============================================================
+    // EMI MINIMUM AMOUNT CHECK
+    // ============================================================
+
     if (product.discountPrice < _emiMinAmount) {
       Get.snackbar(
         "EMI Not Available",
-        "EMI options are available on orders above ₹${_emiMinAmount.toStringAsFixed(0)}",
+        "EMI options are available on orders above "
+            "₹${_emiMinAmount.toStringAsFixed(0)}",
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.redAccent,
         colorText: Colors.white,
+        margin: const EdgeInsets.all(12),
+        borderRadius: 12,
+        duration: const Duration(seconds: 3),
       );
       return;
     }
 
-    setState(() => _emiPlansLoading = true);
+    // ============================================================
+    // SHOW LOADING
+    // ============================================================
+
+    if (mounted) {
+      setState(() {
+        _emiPlansLoading = true;
+      });
+    }
 
     List<EmiBank> banks;
+
+    // ============================================================
+    // FETCH RAZORPAY EMI PLANS
+    // ============================================================
+
     try {
       banks = await _fetchRazorpayEmiBanks(product.discountPrice);
+
       if (banks.isEmpty) {
         throw Exception('No EMI plans configured on Razorpay dashboard');
       }
     } catch (e) {
       debugPrint("RAZORPAY EMI FETCH ERROR: $e");
-      // Live Razorpay data unavailable/empty — fall back to computed
-      // sample plans so the feature stays usable while dashboard EMI
-      // setup is pending.
+
+      // ==========================================================
+      // FALLBACK EMI PLANS
+      // ==========================================================
+
       banks = _buildFallbackEmiBanks(product.discountPrice);
     }
 
+    // ============================================================
+    // STOP LOADING
+    // ============================================================
+
     if (!mounted) return;
-    setState(() => _emiPlansLoading = false);
+
+    setState(() {
+      _emiPlansLoading = false;
+    });
+
+    // ============================================================
+    // OPEN EMI SHEET
+    // ============================================================
 
     final selection = await EmiOptionsSheet.show(
       context,
       productPrice: product.discountPrice,
       banks: banks,
+      noCostOnly: noCostOnly,
     );
 
-    if (selection != null) {
-      Get.snackbar(
-        "EMI Selected",
-        "${selection.plan.duration} · ₹${selection.plan.emiAmount.toStringAsFixed(0)}/mo via ${selection.bank.name}",
-        snackPosition: SnackPosition.BOTTOM,
-        backgroundColor: primary,
-        colorText: Colors.black,
-      );
+    // ============================================================
+    // USER CONFIRMED EMI
+    // ============================================================
+
+    if (selection == null || !mounted) {
+      return;
     }
+
+    Get.snackbar(
+      "EMI Selected",
+      "${selection.plan.duration} · "
+          "₹${selection.plan.emiAmount.toStringAsFixed(0)}/mo "
+          "via ${selection.bank.name}",
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: primary,
+      colorText: Colors.black,
+      margin: const EdgeInsets.all(12),
+      borderRadius: 12,
+      duration: const Duration(seconds: 3),
+    );
   }
 
   /// ---------------------------------------------------------------------
@@ -841,14 +943,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           children: [
             Icon(Icons.local_shipping_outlined, color: primary, size: 20),
             SizedBox(width: 8),
             Text(
               "Check Delivery",
               style: TextStyle(
-                color: Colors.white,
+                color: _onBg,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -861,23 +963,23 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(.08),
+                  color: _cardBorder,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: _deliveryError != null
                         ? Colors.redAccent
-                        : Colors.white24,
+                        : _onBgFainter,
                   ),
                 ),
                 child: TextField(
                   controller: _pincodeController,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
+                  style: TextStyle(color: _onBg),
+                  decoration: InputDecoration(
                     counterText: "",
                     hintText: "Enter Pincode",
-                    hintStyle: TextStyle(color: Colors.white38),
+                    hintStyle: TextStyle(color: _onBgFainter),
                     contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 12,
@@ -963,7 +1065,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.event_available,
                                 color: primary,
                                 size: 18,
@@ -972,8 +1074,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               Expanded(
                                 child: Text(
                                   "Delivery by ${_formatEstimatedDate(_estimatedDeliveryDate!)}",
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    color: _onBg,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 14,
                                   ),
@@ -998,8 +1100,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 _codAvailableForPincode == true
                                     ? "Cash on Delivery available"
                                     : "Cash on Delivery not available",
-                                style: const TextStyle(
-                                  color: Colors.white70,
+                                style: TextStyle(
+                                  color: _onBgMuted,
                                   fontSize: 13,
                                 ),
                               ),
@@ -1009,7 +1111,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             const SizedBox(height: 8),
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.location_on,
                                   color: primary,
                                   size: 16,
@@ -1018,8 +1120,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 Expanded(
                                   child: Text(
                                     "Delivering to: $_deliveryAreaText",
-                                    style: const TextStyle(
-                                      color: Colors.white70,
+                                    style: TextStyle(
+                                      color: _onBgMuted,
                                       fontSize: 13,
                                     ),
                                   ),
@@ -1033,8 +1135,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               padding: const EdgeInsets.only(left: 24),
                               child: Text(
                                 "Distance from store: ${_deliveryDistanceKm!.toStringAsFixed(0)} km",
-                                style: const TextStyle(
-                                  color: Colors.white54,
+                                style: TextStyle(
+                                  color: _onBgFaint,
                                   fontSize: 12,
                                 ),
                               ),
@@ -1120,12 +1222,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               "Highlights",
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: _onBg,
               ),
             ),
             const SizedBox(height: 18),
@@ -1155,7 +1257,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           style: TextStyle(
                             color: item == "Out of Stock"
                                 ? Colors.redAccent
-                                : Colors.white70,
+                                : _onBgMuted,
                             fontSize: 15,
                             fontWeight: item == "Out of Stock"
                                 ? FontWeight.w600
@@ -1178,7 +1280,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   Widget sectionTitle(String title) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.bold,
         color: primary,
@@ -1201,10 +1303,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           curve: Curves.easeInOut,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
-            color: isSelected ? primary : Colors.white.withOpacity(.08),
+            color: isSelected ? primary : _cardBorder,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isSelected ? primary : Colors.white24,
+              color: isSelected ? primary : _onBgFainter,
               width: 1.3,
             ),
             boxShadow: isSelected
@@ -1227,13 +1329,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   child: FadeTransition(opacity: anim, child: child),
                 ),
                 child: isSelected
-                    ? const Padding(
+                    ? Padding(
                         key: ValueKey("check"),
                         padding: EdgeInsets.only(right: 6),
                         child: Icon(
                           Icons.check_circle,
                           size: 18,
-                          color: Colors.white,
+                          color: Colors.black,
                         ),
                       )
                     : const SizedBox.shrink(key: ValueKey("no_check")),
@@ -1241,7 +1343,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 200),
                 style: TextStyle(
-                  color: isSelected ? Colors.black : Colors.white,
+                  color: isSelected ? Colors.black : _onBg,
                   fontWeight: FontWeight.w600,
                 ),
                 child: Text(text),
@@ -1257,9 +1359,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.10),
+        color: _fieldBg,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withOpacity(.08)),
+        border: Border.all(color: _cardBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(.15),
@@ -1277,7 +1379,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
       decoration: BoxDecoration(
         border: showBorder
-            ? Border(bottom: BorderSide(color: Colors.white.withOpacity(0.06)))
+            ? Border(bottom: BorderSide(color: _cardBorder))
             : null,
       ),
       child: Row(
@@ -1287,8 +1389,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             flex: 4,
             child: Text(
               key,
-              style: const TextStyle(
-                color: Colors.white70,
+              style: TextStyle(
+                color: _onBgMuted,
                 fontWeight: FontWeight.w500,
                 fontSize: 14,
               ),
@@ -1298,8 +1400,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             flex: 6,
             child: Text(
               value,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: _onBg,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               ),
@@ -1345,9 +1447,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         key: key,
         height: height,
         width: width,
-        color: Colors.white10,
-        child: const Center(
-          child: Icon(Icons.broken_image, color: Colors.white54, size: 40),
+        color: _onBgFainter,
+        child: Center(
+          child: Icon(Icons.broken_image, color: _onBgFaint, size: 40),
         ),
       );
     }
@@ -1372,7 +1474,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         return SizedBox(
           height: height,
           width: width,
-          child: const Center(child: CircularProgressIndicator(color: primary)),
+          child: Center(child: CircularProgressIndicator(color: primary)),
         );
       },
       errorBuilder: (context, error, stackTrace) {
@@ -1380,13 +1482,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         return Container(
           height: height,
           width: width,
-          color: Colors.white10,
-          child: const Center(
-            child: Icon(
-              Icons.image_not_supported,
-              color: Colors.white54,
-              size: 40,
-            ),
+          color: _onBgFainter,
+          child: Center(
+            child: Icon(Icons.image_not_supported, color: _onBgFaint, size: 40),
           ),
         );
       },
@@ -1413,12 +1511,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ignoring: outOfStock,
         child: Row(
           children: [
-            const Text(
+            Text(
               "Quantity",
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(color: _onBg, fontWeight: FontWeight.bold),
             ),
             const Spacer(),
             Obx(() {
@@ -1468,7 +1563,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   child: Container(
                     width: 34,
                     height: 34,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: primary,
                       shape: BoxShape.circle,
                     ),
@@ -1478,22 +1573,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               }
 
               return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 6,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                 decoration: BoxDecoration(
-                  color: darkBg.withOpacity(.6),
+                  // 🆕 theme-aware pill background — was hardcoded darkBg,
+                  // which made this pill unreadable/mismatched in light mode.
+                  color: _isDark ? darkBg.withOpacity(.6) : _fieldBg,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: primary.withOpacity(.5)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    circleButton(
-                      icon: Icons.remove,
-                      onTap: handleDecrease,
-                    ),
+                    circleButton(icon: Icons.remove, onTap: handleDecrease),
                     SizedBox(
                       width: 36,
                       child: AnimatedSwitcher(
@@ -1506,18 +1597,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           "$displayQty",
                           key: ValueKey<int>(displayQty),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _onBg,
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),
                         ),
                       ),
                     ),
-                    circleButton(
-                      icon: Icons.add,
-                      onTap: handleIncrease,
-                    ),
+                    circleButton(icon: Icons.add, onTap: handleIncrease),
                   ],
                 ),
               );
@@ -1612,7 +1700,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Container(color: Colors.white.withOpacity(.04)),
+                    Container(color: _cardBorder),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 320),
                       switchInCurve: Curves.easeOut,
@@ -1712,7 +1800,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: selected ? primary : Colors.white24,
+                        color: selected ? primary : _onBgFainter,
                         width: selected ? 2 : 1,
                       ),
                     ),
@@ -1825,7 +1913,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 width: 28,
                 child: Text(
                   "$star★",
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: TextStyle(color: _onBgMuted, fontSize: 12),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1839,7 +1927,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     builder: (context, value, _) => LinearProgressIndicator(
                       value: value,
                       minHeight: 8,
-                      backgroundColor: Colors.white.withOpacity(.08),
+                      backgroundColor: _cardBorder,
                       valueColor: const AlwaysStoppedAnimation<Color>(
                         Colors.amber,
                       ),
@@ -1853,7 +1941,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 child: Text(
                   "$count",
                   textAlign: TextAlign.end,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  style: TextStyle(color: _onBgFaint, fontSize: 12),
                 ),
               ),
             ],
@@ -1868,13 +1956,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     if (reviews.isEmpty) {
       return glassCard(
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.all(20),
           child: Center(
-            child: Text(
-              "No Reviews Yet",
-              style: TextStyle(color: Colors.white70),
-            ),
+            child: Text("No Reviews Yet", style: TextStyle(color: _onBgMuted)),
           ),
         ),
       );
@@ -1891,10 +1976,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   "Customer Reviews",
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _onBg,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1918,7 +2003,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     const SizedBox(width: 10),
                     Text(
                       "(${reviews.length} reviews)",
-                      style: const TextStyle(color: Colors.white70),
+                      style: TextStyle(color: _onBgMuted),
                     ),
                   ],
                 ),
@@ -1953,20 +2038,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: isSelected
-                                    ? primary
-                                    : Colors.white.withOpacity(.08),
+                                color: isSelected ? primary : _cardBorder,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: isSelected ? primary : Colors.white24,
+                                  color: isSelected ? primary : _onBgFainter,
                                 ),
                               ),
                               child: Text(
                                 f == 'All' ? 'All' : '$f★',
                                 style: TextStyle(
-                                  color: isSelected
-                                      ? Colors.black
-                                      : Colors.white,
+                                  color: isSelected ? Colors.black : _onBg,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12,
                                 ),
@@ -2000,13 +2081,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       transitionBuilder: (child, anim) =>
                           FadeTransition(opacity: anim, child: child),
                       child: filteredReviews.isEmpty
-                          ? const Padding(
+                          ? Padding(
                               key: ValueKey("no_reviews"),
                               padding: EdgeInsets.symmetric(vertical: 20),
                               child: Center(
                                 child: Text(
                                   "No reviews for this rating",
-                                  style: TextStyle(color: Colors.white54),
+                                  style: TextStyle(color: _onBgFaint),
                                 ),
                               ),
                             )
@@ -2029,9 +2110,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     margin: const EdgeInsets.only(bottom: 12),
                                     padding: const EdgeInsets.all(14),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(.06),
+                                      color: _cardBorder,
                                       borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: Colors.white10),
+                                      border: Border.all(color: _onBgFainter),
                                     ),
                                     child: Column(
                                       crossAxisAlignment:
@@ -2039,8 +2120,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                       children: [
                                         Text(
                                           subject,
-                                          style: const TextStyle(
-                                            color: Colors.white,
+                                          style: TextStyle(
+                                            color: _onBg,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -2051,8 +2132,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                           comment.isEmpty
                                               ? "No comment provided"
                                               : comment,
-                                          style: const TextStyle(
-                                            color: Colors.white70,
+                                          style: TextStyle(
+                                            color: _onBgMuted,
                                             height: 1.5,
                                           ),
                                         ),
@@ -2091,10 +2172,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       _frequentlyBoughtSelected.addAll(List.generate(related.length, (i) => i));
     }
 
-    double total = product.discountPrice;
+    double total = product.discountPrice.roundToDouble();
     for (int i = 0; i < related.length; i++) {
       if (_frequentlyBoughtSelected.contains(i)) {
-        total += related[i].discountPrice;
+        total += related[i].discountPrice.roundToDouble();
       }
     }
 
@@ -2110,19 +2191,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.playlist_add_check,
                       color: primary,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         "Frequently Bought Together",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: _onBg,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -2168,11 +2249,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             onTap: null,
                           ),
                           for (int i = 0; i < related.length; i++) ...[
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.symmetric(horizontal: 2),
                               child: Icon(
                                 Icons.add,
-                                color: Colors.white38,
+                                color: _onBgFainter,
                                 size: 18,
                               ),
                             ),
@@ -2208,7 +2289,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       child: Text(
                         "Total: ₹${total.toStringAsFixed(0)}",
                         key: ValueKey<double>(total),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: primary,
                           fontWeight: FontWeight.bold,
                           fontSize: 18,
@@ -2218,46 +2299,60 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     const Spacer(),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: primary,
+                        backgroundColor: _fbtAddedToCart
+                            ? _cardBorder
+                            : primary,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      onPressed: () {
-                        _addToCart(requireAttributes: false);
-                        for (int i = 0; i < related.length; i++) {
-                          if (_frequentlyBoughtSelected.contains(i)) {
-                            final item = related[i];
-                            cartController.addToCart(
-                              cart.CartItem(
-                                cartId:
-                                    DateTime.now().millisecondsSinceEpoch +
-                                    i +
-                                    1,
-                                qty: 1,
-                                itemId: item.id,
-                                name: item.name,
-                                slug: item.slug,
-                                photo: item.photo,
-                                discountPrice: item.discountPrice,
-                                previousPrice: 0,
-                                attributes: [],
-                              ),
-                            );
-                          }
-                        }
-                        Get.snackbar(
-                          "Added",
-                          "Selected items added to cart",
-                          snackPosition: SnackPosition.BOTTOM,
-                          backgroundColor: Colors.green,
-                          colorText: Colors.white,
-                        );
-                      },
-                      child: const Text(
-                        "Add Selected to Cart",
+                      onPressed: _fbtAddedToCart
+                          ? null
+                          : () {
+                              _addToCart(requireAttributes: false);
+
+                              for (int i = 0; i < related.length; i++) {
+                                if (_frequentlyBoughtSelected.contains(i)) {
+                                  final item = related[i];
+
+                                  cartController.addToCart(
+                                    cart.CartItem(
+                                      cartId:
+                                          DateTime.now()
+                                              .millisecondsSinceEpoch +
+                                          i +
+                                          1,
+                                      qty: 1,
+                                      itemId: item.id,
+                                      name: item.name,
+                                      slug: item.slug,
+                                      photo: item.photo,
+                                      discountPrice: item.discountPrice,
+                                      previousPrice: 0,
+                                      attributes: [],
+                                    ),
+                                  );
+                                }
+                              }
+
+                              setState(() {
+                                _fbtAddedToCart = true;
+                              });
+
+                              Get.snackbar(
+                                "Added",
+                                "Selected items added to cart",
+                                snackPosition: SnackPosition.BOTTOM,
+                                backgroundColor: primary,
+                                colorText: Colors.black,
+                              );
+                            },
+                      child: Text(
+                        _fbtAddedToCart
+                            ? "Already Added to Cart"
+                            : "Add Selected to Cart",
                         style: TextStyle(
-                          color: Colors.black,
+                          color: _fbtAddedToCart ? _onBgFainter : Colors.black,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -2306,7 +2401,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           border: Border.all(
                             color: isMain
                                 ? primary
-                                : (selected ? primary : Colors.white24),
+                                : (selected ? primary : _onBgFainter),
                             width: isMain ? 2 : 1.5,
                           ),
                           borderRadius: BorderRadius.circular(12),
@@ -2325,18 +2420,24 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         ),
                       ),
                     ),
+                    // In _buildFbtItem, replace the Positioned badge:
                     if (!isMain)
                       Positioned(
-                        top: -6,
-                        right: -6,
+                        top: -2,       // pehla -6 hatu
+                        right: -2,     // pehla -6 hatu
                         child: _PopOnChange(
                           triggerKey: selected,
-                          child: Icon(
-                            selected
-                                ? Icons.check_circle
-                                : Icons.radio_button_unchecked,
-                            color: selected ? primary : Colors.white54,
-                            size: 18,
+                          child: Container(
+                            padding: const EdgeInsets.all(1),
+                            decoration: BoxDecoration(
+                              color: _isDark ? darkBg : Colors.white,   // background so it doesn't blend/clip visually
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                              color: selected ? primary : _onBgFaint,
+                              size: 18,
+                            ),
                           ),
                         ),
                       ),
@@ -2348,12 +2449,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  style: TextStyle(color: _onBgMuted, fontSize: 11),
                 ),
                 Text(
                   "₹${price.toStringAsFixed(0)}",
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: _onBg,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -2385,10 +2486,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       margin: const EdgeInsets.only(right: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.06),
+        color: _cardBorder,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isMain ? primary : Colors.white12,
+          color: isMain ? primary : _onBgFainter,
           width: isMain ? 1.6 : 1,
         ),
       ),
@@ -2459,8 +2560,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: _onBg,
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
@@ -2475,7 +2576,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 const SizedBox(width: 5),
                 Text(
                   rating.toStringAsFixed(1),
-                  style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                  style: TextStyle(color: _onBgMuted, fontSize: 11.5),
                 ),
               ],
             ),
@@ -2501,7 +2602,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               const SizedBox(width: 6),
               Text(
                 inStock ? "In Stock" : "Out of Stock",
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                style: TextStyle(color: _onBgMuted, fontSize: 11),
               ),
             ],
           ),
@@ -2514,9 +2615,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               height: 32,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: inStock
-                      ? primary
-                      : Colors.white.withOpacity(.08),
+                  backgroundColor: inStock ? primary : _cardBorder,
                   padding: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -2526,7 +2625,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 child: Text(
                   "Add to Cart",
                   style: TextStyle(
-                    color: inStock ? Colors.black : Colors.white38,
+                    color: inStock ? Colors.black : _onBgFainter,
                     fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                   ),
@@ -2547,7 +2646,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   ),
                 ),
                 onPressed: onView,
-                child: const Text(
+                child: Text(
                   "View Details",
                   style: TextStyle(
                     color: primary,
@@ -2580,7 +2679,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: darkBg,
+      // 🆕 theme-aware sheet background — was hardcoded darkBg, so the
+      // sheet stayed dark even when the rest of the app was in light mode.
+      backgroundColor: _isDark ? darkBg : Colors.white,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -2602,12 +2703,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.compare_arrows, color: primary),
+                          Icon(Icons.compare_arrows, color: primary),
                           const SizedBox(width: 8),
-                          const Text(
+                          Text(
                             "Compare Products",
                             style: TextStyle(
-                              color: Colors.white,
+                              color: _onBg,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
@@ -2751,8 +2852,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 Text(
                   b["text"] as String,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white70,
+                  style: TextStyle(
+                    color: _onBgMuted,
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
                   ),
@@ -2791,7 +2892,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         "title": "No Cost EMI",
         "subtitle": emiUnavailable
             ? "Available on orders above ₹${_emiMinAmount.toStringAsFixed(0)}"
-            : "₹${(product.discountPrice / 3).toStringAsFixed(0)}/month for 3 months. Standard EMI also available",
+            : "Starting from ₹${(product.discountPrice / 3).toStringAsFixed(0)}/month",
         "emi": true,
       },
       {
@@ -2816,30 +2917,37 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.05),
+        // Light = clean white card
+        // Dark = existing dark glass effect
+        color: _isDark
+            ? Colors.white.withOpacity(.06)
+            : const Color(0xFFF7FBFA),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(.08)),
+        border: Border.all(
+          color: _isDark
+              ? Colors.white.withOpacity(.08)
+              : const Color(0xFFD7E9E6),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.sell_outlined, color: primary, size: 18),
+              Icon(Icons.sell_outlined, color: primary, size: 18),
               const SizedBox(width: 8),
-              const Expanded(
+
+              Expanded(
                 child: Text(
                   "Available Offers",
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _onBg,
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
                 ),
               ),
-              // "View EMI Offers" — tapping expands the real Razorpay
-              // Affordability widget (bank-wise EMI / cardless EMI / pay
-              // later) right here inside this card.
+
               InkWell(
                 borderRadius: BorderRadius.circular(6),
                 onTap: () => _toggleEmiWidget(product),
@@ -2856,9 +2964,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       _emiPlansLoading ? "Loading..." : "View EMI Offers",
                       key: ValueKey<bool>(_emiPlansLoading),
                       style: TextStyle(
-                        color: emiUnavailable
-                            ? Colors.white38
-                            : Colors.tealAccent,
+                        color: emiUnavailable ? _onBgFainter : primary,
                         fontWeight: FontWeight.bold,
                         fontSize: 12.5,
                       ),
@@ -2868,9 +2974,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               ),
             ],
           ),
+
           const SizedBox(height: 12),
-          // 🆕 Expanding/collapsing the offers list now animates its
-          // height smoothly instead of jumping abruptly.
+
           AnimatedSize(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,
@@ -2895,23 +3001,25 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           color: primary,
                           size: 16,
                         ),
+
                         const SizedBox(width: 10),
+
                         Expanded(
                           child: RichText(
                             text: TextSpan(
                               children: [
                                 TextSpan(
                                   text: "${offer["title"]}: ",
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    color: _onBg,
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13,
                                   ),
                                 ),
                                 TextSpan(
                                   text: offer["subtitle"] as String,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
+                                  style: TextStyle(
+                                    color: _onBgMuted,
                                     fontSize: 13,
                                     height: 1.4,
                                   ),
@@ -2920,13 +3028,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             ),
                           ),
                         ),
+
                         if (isEmiOffer) ...[
                           const SizedBox(width: 6),
-                          const Icon(
-                            Icons.chevron_right,
-                            color: primary,
-                            size: 18,
-                          ),
+                          Icon(Icons.chevron_right, color: primary, size: 18),
                         ],
                       ],
                     ),
@@ -2936,21 +3041,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 if (!isEmiOffer) return row;
 
                 return InkWell(
-                  onTap: () => _toggleEmiWidget(product),
+                  onTap: emiUnavailable
+                      ? () => _toggleEmiWidget(product)
+                      : () => _toggleEmiWidget(product, noCostOnly: true),
                   borderRadius: BorderRadius.circular(8),
                   child: row,
                 );
               }).toList(),
             ),
           ),
+
           GestureDetector(
-            onTap: () => setState(() => _showAllOffers = !_showAllOffers),
+            onTap: () {
+              setState(() {
+                _showAllOffers = !_showAllOffers;
+              });
+            },
             child: Text(
               _showAllOffers
                   ? "Show Less"
                   : "View ${allOffers.length - 2} More Offers",
-              style: const TextStyle(
-                color: Colors.tealAccent,
+              style: TextStyle(
+                // ❌ Colors.tealAccent નહીં
+                // ✅ Theme-aware
+                color: primary,
                 fontWeight: FontWeight.bold,
                 fontSize: 12.5,
               ),
@@ -2963,11 +3077,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      backgroundColor: darkBg,
+      backgroundColor: _isDark ? darkBg : const Color(0xFFEFFBF9),
       appBar: AppBar(
-        backgroundColor: darkBg,
+        backgroundColor: _isDark ? darkBg : const Color(0xFFEFFBF9),
         elevation: 0,
         centerTitle: true,
         // 🆕 Press-scale feedback on the back button.
@@ -2975,17 +3091,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           child: _PressScaleButton(
             scaleDown: 0.85,
             onTap: () => Get.back(),
-            child: const Icon(
-              Icons.arrow_back_ios_new,
-              color: Colors.white,
-              size: 20,
-            ),
+            child: Icon(Icons.arrow_back_ios_new, color: _onBg, size: 20),
           ),
         ),
-        title: const Text(
+        title: Text(
           "Product Details",
           style: TextStyle(
-            color: Colors.white,
+            color: _onBg,
             fontWeight: FontWeight.bold,
             fontSize: 22,
           ),
@@ -3018,7 +3130,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               icon: _BounceIcon(
                 key: _shareIconKey,
                 icon: Icons.share,
-                color: Colors.white,
+                color: _onBg,
               ),
             );
           }),
@@ -3060,7 +3172,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 triggerKey: _wishlistPulseTick,
                 child: Icon(
                   isFav ? Icons.favorite : Icons.favorite_border,
-                  color: isFav ? Colors.red : Colors.white,
+                  color: isFav ? Colors.red : _onBg,
                 ),
               ),
             );
@@ -3075,7 +3187,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
-            color: darkBg,
+            // 🆕 theme-aware bottom bar background — was hardcoded darkBg,
+            // so it stayed dark navy even in light mode, clashing with the
+            // rest of the (light) UI.
+            color: _isDark ? darkBg : Colors.white,
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(.25),
@@ -3083,9 +3198,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 offset: const Offset(0, -6),
               ),
             ],
-            border: Border(
-              top: BorderSide(color: Colors.white.withOpacity(0.06)),
-            ),
+            border: Border(top: BorderSide(color: _cardBorder)),
           ),
           child: SafeArea(
             top: false,
@@ -3106,7 +3219,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     onTap: () => _handleNotifyMe(product),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.06),
+                        color: _cardBorder,
                         border: Border.all(
                           color: Colors.redAccent.withOpacity(.55),
                           width: 1.4,
@@ -3169,11 +3282,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             onTap: isLoading
                                 ? null
                                 : (inCart
-                                ? () => Get.to(() => const CartScreen())
-                                : _handleAddToCartTap),
+                                      ? () => Get.to(() => const CartScreen())
+                                      : _handleAddToCartTap),
                             child: Container(
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(.06),
+                                color: _cardBorder,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: primary.withOpacity(.55),
@@ -3183,63 +3296,69 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               alignment: Alignment.center,
                               child: AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 250),
-                                transitionBuilder: (child, anim) => FadeTransition(
-                                  opacity: anim,
-                                  child: ScaleTransition(scale: anim, child: child),
-                                ),
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                      opacity: anim,
+                                      child: ScaleTransition(
+                                        scale: anim,
+                                        child: child,
+                                      ),
+                                    ),
                                 child: isLoading
-                                    ? const SizedBox(
-                                  key: ValueKey("atc_loading"),
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: primary,
-                                  ),
-                                )
+                                    ? SizedBox(
+                                        key: ValueKey("atc_loading"),
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: primary,
+                                        ),
+                                      )
                                     : inCart
-                                    ? const Row(
-                                  key: ValueKey("atc_success"),
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.check_circle,
-                                      color: primary,
-                                      size: 18,
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      "Go to Cart",
-                                      style: TextStyle(
-                                        color: primary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.2,
+                                    ? Row(
+                                        key: ValueKey("atc_success"),
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.check_circle,
+                                            color: primary,
+                                            size: 18,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            "Go to Cart",
+                                            style: TextStyle(
+                                              color: primary,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: 0.2,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Row(
+                                        key: ValueKey("atc_idle"),
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.shopping_cart_outlined,
+                                            color: primary,
+                                            size: 18,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            "Add To Cart",
+                                            style: TextStyle(
+                                              color: primary,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: 0.2,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                  ],
-                                )
-                                    : const Row(
-                                  key: ValueKey("atc_idle"),
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.shopping_cart_outlined,
-                                      color: primary,
-                                      size: 18,
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      "Add To Cart",
-                                      style: TextStyle(
-                                        color: primary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.2,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               ),
                             ),
                           );
@@ -3324,17 +3443,17 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         ),
       ),
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF081C2D), Color(0xFF0F4C5C), Color(0xFF19C5B8)],
+            colors: _bgGradient,
           ),
         ),
         child: Obx(() {
           if (controller.isLoading.value ||
               controller.productDetail.value == null) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: primary),
             );
           }
@@ -3448,7 +3567,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
-                                children: const [
+                                children: [
                                   Icon(
                                     Icons.verified,
                                     color: primary,
@@ -3471,8 +3590,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           ],
                           Text(
                             product.name,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: _onBg,
                               fontSize: 24,
                               fontWeight: FontWeight.bold,
                               height: 1.3,
@@ -3492,16 +3611,20 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 ),
                                 child: Row(
                                   children: [
+                                    // 🆕 Fixed to Colors.black (not _onBg) —
+                                    // this badge sits on solid amber, and
+                                    // _onBg turns white in dark mode, which
+                                    // is nearly unreadable on amber.
                                     const Icon(
                                       Icons.star,
                                       size: 16,
-                                      color: Colors.white,
+                                      color: Colors.black,
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
                                       data.avgRating.toStringAsFixed(1),
                                       style: const TextStyle(
-                                        color: Colors.white,
+                                        color: Colors.black,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -3511,8 +3634,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               const SizedBox(width: 10),
                               Text(
                                 "${data.reviews.length} Reviews",
-                                style: const TextStyle(
-                                  color: Colors.white70,
+                                style: TextStyle(
+                                  color: _onBgMuted,
                                   fontSize: 14,
                                 ),
                               ),
@@ -3532,8 +3655,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                   outOfStock ? "Out of Stock" : "In Stock",
                                   style: TextStyle(
                                     color: outOfStock
-                                        ? Colors.redAccent
-                                        : Colors.greenAccent,
+                                        ? (_isDark
+                                              ? const Color(0xFFFF8A8A)
+                                              : const Color(0xFFD64545))
+                                        : (_isDark
+                                              ? const Color(0xFF6FE7B0)
+                                              : const Color(0xFF249653)),
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -3546,16 +3673,16 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               Text(
                                 "₹${product.discountPrice.toStringAsFixed(0)}",
                                 style: TextStyle(
-                                  color: outOfStock ? Colors.white38 : primary,
+                                  color: outOfStock ? _onBgFainter : primary,
                                   fontSize: 34,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const SizedBox(width: 10),
-                              const Text(
+                              Text(
                                 "Inclusive of all taxes",
                                 style: TextStyle(
-                                  color: Colors.white60,
+                                  color: _onBgFaint,
                                   fontSize: 13,
                                 ),
                               ),
@@ -3664,8 +3791,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     const SizedBox(height: 15),
                                     Text(
                                       attr.name,
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: _onBg,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -3703,15 +3830,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(.05),
+                              color: _onBg.withOpacity(.05),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Text(
                               "SKU : ${product.sku}",
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                              ),
+                              style: TextStyle(color: _onBgMuted, fontSize: 13),
                             ),
                           ),
                         ],
@@ -3740,7 +3864,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             ),
                           ),
                           const SizedBox(height: 22),
-                          Divider(color: Colors.white.withOpacity(.08)),
+                          Divider(color: _cardBorder),
                           const SizedBox(height: 10),
                           buildTrustBadges(),
                         ],
@@ -3771,7 +3895,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                             decoration: BoxDecoration(
                               border: Border(
                                 bottom: BorderSide(
-                                  color: Colors.white24,
+                                  color: _onBgFainter,
                                   width: 1,
                                 ),
                               ),
@@ -3805,8 +3929,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                         "Description",
                                         style: TextStyle(
                                           color: selectedTab == 0
-                                              ? Colors.white
-                                              : Colors.white60,
+                                              ? _onBg
+                                              : _onBgFaint,
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -3841,8 +3965,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                         "Specifications",
                                         style: TextStyle(
                                           color: selectedTab == 1
-                                              ? Colors.white
-                                              : Colors.white60,
+                                              ? _onBg
+                                              : _onBgFaint,
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -3894,8 +4018,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                             overflow: isReadMore
                                                 ? TextOverflow.visible
                                                 : TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: Colors.white70,
+                                            style: TextStyle(
+                                              color: _onBgMuted,
                                               height: 1.8,
                                               fontSize: 15,
                                             ),
@@ -3914,8 +4038,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                               isReadMore
                                                   ? "Read Less"
                                                   : "Read More",
-                                              style: const TextStyle(
-                                                color: Colors.tealAccent,
+                                              style: TextStyle(
+                                                color: primary,
                                                 fontWeight: FontWeight.bold,
                                               ),
                                             ),
@@ -3983,7 +4107,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              children: const [
+                              children: [
                                 Icon(
                                   Icons.shopping_bag_outlined,
                                   color: primary,
@@ -3993,7 +4117,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                 Text(
                                   "Related Products",
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: _onBg,
                                     fontSize: 20,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -4030,14 +4154,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                           right: 14,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: Colors.white.withOpacity(.08),
+                                          color: _cardBorder,
                                           borderRadius: BorderRadius.circular(
                                             22,
                                           ),
                                           border: Border.all(
                                             color: isCompareSelected
                                                 ? primary
-                                                : Colors.white12,
+                                                : _onBgFainter,
                                             width: isCompareSelected ? 1.6 : 1,
                                           ),
                                         ),
@@ -4079,15 +4203,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                                           maxLines: 2,
                                                           overflow: TextOverflow
                                                               .ellipsis,
-                                                          style:
-                                                              const TextStyle(
-                                                                color: Colors
-                                                                    .white,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600,
-                                                                fontSize: 14,
-                                                              ),
+                                                          // 🆕 Was hardcoded
+                                                          // Colors.white, which
+                                                          // disappeared against
+                                                          // the light-mode card
+                                                          // background. Now
+                                                          // theme-aware.
+                                                          style: TextStyle(
+                                                            color: _onBg,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            fontSize: 14,
+                                                          ),
                                                         ),
                                                         const Spacer(),
                                                         Container(
@@ -4105,6 +4232,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                                           ),
                                                           child: Text(
                                                             "₹${item.discountPrice.toStringAsFixed(0)}",
+                                                            // Stays white — this
+                                                            // sits on solid
+                                                            // `primary` teal in
+                                                            // both themes, so
+                                                            // contrast is fine.
                                                             style:
                                                                 const TextStyle(
                                                                   color: Colors
@@ -4173,7 +4305,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                                                 .radio_button_unchecked,
                                                       color: isCompareSelected
                                                           ? primary
-                                                          : Colors.white70,
+                                                          : _onBgMuted,
                                                       size: 20,
                                                     ),
                                                   ),
@@ -4550,7 +4682,7 @@ class _FullScreenImageViewer extends StatefulWidget {
 
 class _FullScreenImageViewerState extends State<_FullScreenImageViewer>
     with SingleTickerProviderStateMixin {
-  static const Color primary = Color(0xFF19C5B8);
+  static Color get primary => ThemeController.to.accentColor.value;
 
   late final PageController _pageController;
   late int _currentIndex;
@@ -4742,7 +4874,7 @@ class _FullScreenMp4Player extends StatefulWidget {
 }
 
 class _FullScreenMp4PlayerState extends State<_FullScreenMp4Player> {
-  static const Color primary = Color(0xFF19C5B8);
+  static Color get primary => ThemeController.to.accentColor.value;
 
   VideoPlayerController? _controller;
   bool _ready = false;
@@ -4851,7 +4983,7 @@ class _FullScreenMp4PlayerState extends State<_FullScreenMp4Player> {
                               aspectRatio: _controller!.value.aspectRatio,
                               child: VideoPlayer(_controller!),
                             )
-                          : const CircularProgressIndicator(color: primary)),
+                          : CircularProgressIndicator(color: primary)),
               ),
 
               if (_showControls) ...[
@@ -4894,7 +5026,7 @@ class _FullScreenMp4PlayerState extends State<_FullScreenMp4Player> {
                         VideoProgressIndicator(
                           _controller!,
                           allowScrubbing: true,
-                          colors: const VideoProgressColors(
+                          colors: VideoProgressColors(
                             playedColor: primary,
                             bufferedColor: Colors.white24,
                             backgroundColor: Colors.white10,

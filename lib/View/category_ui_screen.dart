@@ -4,32 +4,44 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../Controller/cart_controller.dart';
+import '../Controller/wishlist_controller.dart';
 import '../Model/cart_model.dart';
 import '../Model/product_model.dart';
+import '../Model/wishlist_model.dart';
 import '../controller/product_controller.dart';
 import 'cart_screen.dart';
 import 'product_details_screen.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 enum _SortOption { popularity, price, newest, discount }
 
 /// Small helper so both the success and the error toast share the same
 /// bouncy custom animation instead of the default GetX slide-in.
+///
+/// FIX: this is a top-level function, so it can never read the screen's
+/// `_onBg` (theme) field — that was a compile error. The snackbar always
+/// sits on a solid `primaryDark` / red fill regardless of app theme, so
+/// its text/icon must be fixed white, not theme-dependent.
 void _showAnimatedSnackbar(
-    String title,
-    String message, {
-      bool isError = false,
-    }) {
+  String title,
+  String message, {
+  bool isError = false,
+}) {
   Get.snackbar(
     title,
     message,
     snackPosition: SnackPosition.TOP,
     margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
     borderRadius: 16,
-    backgroundColor:
-    isError ? Colors.red.shade600 : CategoryUiScreen.primaryDark,
+    backgroundColor: isError
+        ? Colors.red.shade600
+        : CategoryUiScreen.primaryDark,
     colorText: Colors.white,
     icon: Icon(
-      isError ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+      isError
+          ? Icons.error_outline_rounded
+          : Icons.check_circle_outline_rounded,
       color: Colors.white,
     ),
     duration: Duration(seconds: isError ? 2 : 1),
@@ -51,7 +63,7 @@ class CategoryUiScreen extends StatefulWidget {
     required this.icon,
   });
 
-  static const Color primary = Color(0xFF18C5B5);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = Color(0xFF10A296);
 
   @override
@@ -63,11 +75,65 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
   final ProductController productController = Get.find<ProductController>();
   final CartController cartController = Get.find<CartController>();
 
+  // FIX: restored the shared WishlistController (same instance used by
+  // AllProductsScreen / product_details_screen.dart) — the previous
+  // version dropped this and used purely local per-card state instead,
+  // so hearting a product here never synced with the rest of the app.
+  final WishlistController wishlistController =
+      Get.isRegistered<WishlistController>()
+      ? Get.find<WishlistController>()
+      : Get.put(WishlistController());
+
   _SortOption? _sortOption; // null = default/relevance, matches Amazon/Flipkart
   bool _priceLowToHigh = true; // toggled each time the Price chip is tapped
 
-  static const Color primary = CategoryUiScreen.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = CategoryUiScreen.primaryDark;
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white.withOpacity(.75);
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.10);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  Color _fieldBg = Colors.white.withOpacity(.08);
+  List<Color> _bgGradient = const [
+    Color(0xFF081C2C),
+    Color(0xFF0D3B45),
+    Color(0xFF157A6E),
+  ];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white.withOpacity(.75);
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.10);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _fieldBg = Colors.white.withOpacity(.08);
+      _bgGradient = const [
+        Color(0xFF081C2C),
+        Color(0xFF0D3B45),
+        Color(0xFF157A6E),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldBg = const Color(0xFFF1FAF8);
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
 
   // ---- Header → Fade + Slide Down ----
   late final AnimationController _headerController;
@@ -81,11 +147,17 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
       vsync: this,
       duration: const Duration(milliseconds: 500),
     );
-    _headerFade = CurvedAnimation(parent: _headerController, curve: Curves.easeOut);
-    _headerSlide = Tween<Offset>(
-      begin: const Offset(0, -0.3),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _headerController, curve: Curves.easeOutCubic));
+    _headerFade = CurvedAnimation(
+      parent: _headerController,
+      curve: Curves.easeOut,
+    );
+    _headerSlide = Tween<Offset>(begin: const Offset(0, -0.3), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _headerController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
     _headerController.forward();
   }
 
@@ -106,20 +178,16 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
       case _SortOption.price:
         if (_priceLowToHigh) {
           sorted.sort(
-                (a, b) =>
-                (a.discountPrice ?? 0).compareTo(b.discountPrice ?? 0),
+            (a, b) => (a.discountPrice ?? 0).compareTo(b.discountPrice ?? 0),
           );
         } else {
           sorted.sort(
-                (a, b) =>
-                (b.discountPrice ?? 0).compareTo(a.discountPrice ?? 0),
+            (a, b) => (b.discountPrice ?? 0).compareTo(a.discountPrice ?? 0),
           );
         }
         break;
       case _SortOption.newest:
-        sorted.sort(
-              (a, b) => (b.createdAt ?? "").compareTo(a.createdAt ?? ""),
-        );
+        sorted.sort((a, b) => (b.createdAt ?? "").compareTo(a.createdAt ?? ""));
         break;
       case _SortOption.discount:
         sorted.sort((a, b) {
@@ -146,16 +214,18 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     final title = widget.title;
     final categoryId = widget.categoryId;
     final icon = widget.icon;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF081C2C), Color(0xFF0D3B45), Color(0xFF157A6E)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
@@ -170,9 +240,9 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                     margin: const EdgeInsets.all(20),
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(.08),
+                      color: _cardBorder,
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white.withOpacity(.08)),
+                      border: Border.all(color: _cardBorder),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(.15),
@@ -201,8 +271,8 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                             textAlign: TextAlign.center,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: _onBg,
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.2,
@@ -237,7 +307,10 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                                     duration: const Duration(milliseconds: 380),
                                     curve: Curves.elasticOut,
                                     builder: (context, scale, child) =>
-                                        Transform.scale(scale: scale, child: child),
+                                        Transform.scale(
+                                          scale: scale,
+                                          child: child,
+                                        ),
                                     child: Container(
                                       height: 20,
                                       width: 20,
@@ -251,7 +324,15 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                                       ),
                                       child: Center(
                                         child: Text(
-                                          totalItems > 99 ? "99+" : "$totalItems",
+                                          totalItems > 99
+                                              ? "99+"
+                                              : "$totalItems",
+                                          // FIX: fixed white — this sits on a
+                                          // solid red circle regardless of
+                                          // theme, so it must not track
+                                          // `_onBg` (which turns dark navy
+                                          // in light mode and loses contrast
+                                          // against the red fill).
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 10,
@@ -289,8 +370,8 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                       onTap: () => _onChipTap(_SortOption.price),
                       trailingIcon: _sortOption == _SortOption.price
                           ? (_priceLowToHigh
-                          ? Icons.arrow_upward_rounded
-                          : Icons.arrow_downward_rounded)
+                                ? Icons.arrow_upward_rounded
+                                : Icons.arrow_downward_rounded)
                           : Icons.swap_vert_rounded,
                     ),
                     _SortChip(
@@ -338,12 +419,12 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                     itemCount: products.length,
                     gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      childAspectRatio: .68,
-                    ),
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
+                          childAspectRatio: .68,
+                        ),
                     itemBuilder: (context, index) {
                       // Product Grid → Staggered Fade + Slide Up
                       return _GridItemAnimated(
@@ -351,6 +432,7 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                         child: _ProductCard(
                           product: products[index],
                           cartController: cartController,
+                          wishlistController: wishlistController,
                         ),
                       );
                     },
@@ -378,7 +460,7 @@ class _AnimatedBackButton extends StatefulWidget {
 
 class _AnimatedBackButtonState extends State<_AnimatedBackButton> {
   bool _pressed = false;
-  static const Color primary = CategoryUiScreen.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +514,7 @@ class _AnimatedCartButton extends StatefulWidget {
 
 class _AnimatedCartButtonState extends State<_AnimatedCartButton> {
   bool _pressed = false;
-  static const Color primary = CategoryUiScreen.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = CategoryUiScreen.primaryDark;
 
   @override
@@ -454,7 +536,7 @@ class _AnimatedCartButtonState extends State<_AnimatedCartButton> {
             child: Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [primary, primaryDark],
@@ -511,6 +593,24 @@ class _ShimmerGridState extends State<_ShimmerGrid>
 
   @override
   Widget build(BuildContext context) {
+    // FIX: shimmer used a white-tinted gradient/border which would barely
+    // show against a light background — now theme-aware like the rest.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark
+        ? Colors.white.withOpacity(.07)
+        : const Color(0xFFD8EDEA);
+    final shimmerColors = isDark
+        ? [
+            Colors.white.withOpacity(.05),
+            Colors.white.withOpacity(.15),
+            Colors.white.withOpacity(.05),
+          ]
+        : [
+            const Color(0xFFD7EFEA),
+            const Color(0xFFB7D3CF),
+            const Color(0xFFD7EFEA),
+          ];
+
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       physics: const NeverScrollableScrollPhysics(),
@@ -529,15 +629,11 @@ class _ShimmerGridState extends State<_ShimmerGrid>
             return Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withOpacity(.07)),
+                border: Border.all(color: borderColor),
                 gradient: LinearGradient(
                   begin: Alignment(-1 + 3 * t, -0.3),
                   end: Alignment(1 + 3 * t, 0.3),
-                  colors: [
-                    Colors.white.withOpacity(.05),
-                    Colors.white.withOpacity(.15),
-                    Colors.white.withOpacity(.05),
-                  ],
+                  colors: shimmerColors,
                 ),
               ),
             );
@@ -581,13 +677,13 @@ class _EmptyStateState extends State<_EmptyState>
       parent: _controller,
       curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
     );
-    _textSlide = Tween<Offset>(
-      begin: const Offset(0, 0.25),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.4, 1.0, curve: Curves.easeOutCubic),
-    ));
+    _textSlide = Tween<Offset>(begin: const Offset(0, 0.25), end: Offset.zero)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.4, 1.0, curve: Curves.easeOutCubic),
+          ),
+        );
     _controller.forward();
   }
 
@@ -599,30 +695,47 @@ class _EmptyStateState extends State<_EmptyState>
 
   @override
   Widget build(BuildContext context) {
+    // FIX: follow the app theme instead of staying fixed white — on a
+    // light background this was nearly invisible.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final iconColor = isDark
+        ? Colors.white.withOpacity(.4)
+        : const Color(0xFF8FA8AB);
+    final textColor = isDark ? Colors.white : const Color(0xFF0B2530);
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           ScaleTransition(
             scale: _iconScale,
-            child: Icon(
-              Icons.inventory_2_outlined,
-              color: Colors.white.withOpacity(.4),
-              size: 48,
-            ),
+            child: Icon(Icons.inventory_2_outlined, color: iconColor, size: 48),
           ),
           const SizedBox(height: 14),
           FadeTransition(
             opacity: _textFade,
             child: SlideTransition(
               position: _textSlide,
-              child: Text(
-                "No ${widget.title} Products Found",
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
+              child: Column(
+                children: [
+                  Text(
+                    "No ${widget.title} Products Found",
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "We'll be adding products here soon",
+                    style: TextStyle(
+                      color: textColor.withOpacity(0.6),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -707,11 +820,24 @@ class _SortChip extends StatefulWidget {
 class _SortChipState extends State<_SortChip> {
   bool _pressed = false;
 
-  static const Color primary = CategoryUiScreen.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
 
   @override
   Widget build(BuildContext context) {
     final selected = widget.selected;
+
+    // FIX: unselected chips used a fixed low-opacity white fill/border and
+    // white70 text — invisible against a light background. Now theme-aware;
+    // the selected (teal-tinted) style already worked in both themes.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final unselectedBg = isDark
+        ? Colors.white.withOpacity(.06)
+        : const Color(0xFFF1FAF8);
+    final unselectedBorder = isDark
+        ? Colors.white.withOpacity(.10)
+        : const Color(0xFFD8EDEA);
+    final unselectedText = isDark ? Colors.white70 : const Color(0xFF4B6B70);
+
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: GestureDetector(
@@ -729,10 +855,10 @@ class _SortChipState extends State<_SortChip> {
             curve: Curves.easeOut,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
-              color: selected ? primary.withOpacity(.18) : Colors.white.withOpacity(.06),
+              color: selected ? primary.withOpacity(.18) : unselectedBg,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: selected ? primary : Colors.white.withOpacity(.10),
+                color: selected ? primary : unselectedBorder,
                 width: selected ? 1.4 : 1,
               ),
             ),
@@ -742,7 +868,7 @@ class _SortChipState extends State<_SortChip> {
                 AnimatedDefaultTextStyle(
                   duration: const Duration(milliseconds: 220),
                   style: TextStyle(
-                    color: selected ? primary : Colors.white70,
+                    color: selected ? primary : unselectedText,
                     fontSize: 13,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
@@ -758,7 +884,7 @@ class _SortChipState extends State<_SortChip> {
                       widget.trailingIcon,
                       key: ValueKey<IconData>(widget.trailingIcon!),
                       size: 15,
-                      color: selected ? primary : Colors.white70,
+                      color: selected ? primary : unselectedText,
                     ),
                   ),
                 ],
@@ -776,8 +902,13 @@ class _SortChipState extends State<_SortChip> {
 class _ProductCard extends StatefulWidget {
   final Data product;
   final CartController cartController;
+  final WishlistController wishlistController;
 
-  const _ProductCard({required this.product, required this.cartController});
+  const _ProductCard({
+    required this.product,
+    required this.cartController,
+    required this.wishlistController,
+  });
 
   @override
   State<_ProductCard> createState() => _ProductCardState();
@@ -786,11 +917,26 @@ class _ProductCard extends StatefulWidget {
 class _ProductCardState extends State<_ProductCard> {
   bool _pressed = false;
 
-  static const Color primary = CategoryUiScreen.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = CategoryUiScreen.primaryDark;
 
   @override
   Widget build(BuildContext context) {
+    // FIX: card now follows the app theme instead of staying pinned to a
+    // dark translucent fill regardless of light/dark mode.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBackground = isDark
+        ? Colors.white.withOpacity(.08)
+        : Colors.white;
+    final cardBorder = isDark
+        ? Colors.white.withOpacity(.07)
+        : const Color(0xFFD8EDEA);
+    final nameColor = isDark ? Colors.white : const Color(0xFF0B2530);
+    final mutedColor = isDark ? Colors.white38 : const Color(0xFF8FA8AB);
+    final imagePlaceholderBg = isDark
+        ? Colors.white.withOpacity(.04)
+        : const Color(0xFFF1FAF8);
+
     final product = widget.product;
     final bool inStock = (product.stock ?? 1) > 0;
     final double price = (product.discountPrice ?? 0).toDouble();
@@ -827,12 +973,12 @@ class _ProductCardState extends State<_ProductCard> {
             },
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.08),
+                color: cardBackground,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white.withOpacity(.07)),
+                border: Border.all(color: cardBorder),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(.18),
+                    color: Colors.black.withOpacity(isDark ? .18 : .06),
                     blurRadius: 14,
                     offset: const Offset(0, 6),
                   ),
@@ -850,8 +996,9 @@ class _ProductCardState extends State<_ProductCard> {
                         // ratio headroom) instead of full source resolution —
                         // cuts memory/CPU cost significantly across a 2-col grid.
                         final dpr = MediaQuery.of(context).devicePixelRatio;
-                        final int cacheW =
-                        (constraints.maxWidth * dpr).round().clamp(1, 2000);
+                        final int cacheW = (constraints.maxWidth * dpr)
+                            .round()
+                            .clamp(1, 2000);
 
                         return Stack(
                           children: [
@@ -867,26 +1014,37 @@ class _ProductCardState extends State<_ProductCard> {
                                   fit: BoxFit.cover,
                                   cacheWidth: cacheW,
                                   // Product Image → Zoom + Fade In on appear
-                                  frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                                    if (wasSynchronouslyLoaded) return child;
-                                    final loaded = frame != null;
-                                    return AnimatedOpacity(
-                                      opacity: loaded ? 1 : 0,
-                                      duration: const Duration(milliseconds: 350),
-                                      curve: Curves.easeOut,
-                                      child: AnimatedScale(
-                                        scale: loaded ? 1.0 : 1.08,
-                                        duration: const Duration(milliseconds: 450),
-                                        curve: Curves.easeOutCubic,
-                                        child: child,
-                                      ),
-                                    );
-                                  },
+                                  frameBuilder:
+                                      (
+                                        context,
+                                        child,
+                                        frame,
+                                        wasSynchronouslyLoaded,
+                                      ) {
+                                        if (wasSynchronouslyLoaded)
+                                          return child;
+                                        final loaded = frame != null;
+                                        return AnimatedOpacity(
+                                          opacity: loaded ? 1 : 0,
+                                          duration: const Duration(
+                                            milliseconds: 350,
+                                          ),
+                                          curve: Curves.easeOut,
+                                          child: AnimatedScale(
+                                            scale: loaded ? 1.0 : 1.08,
+                                            duration: const Duration(
+                                              milliseconds: 450,
+                                            ),
+                                            curve: Curves.easeOutCubic,
+                                            child: child,
+                                          ),
+                                        );
+                                      },
                                   loadingBuilder: (context, child, progress) {
                                     if (progress == null) return child;
                                     return Container(
-                                      color: Colors.white.withOpacity(.04),
-                                      child: const Center(
+                                      color: imagePlaceholderBg,
+                                      child: Center(
                                         child: SizedBox(
                                           height: 20,
                                           width: 20,
@@ -900,7 +1058,7 @@ class _ProductCardState extends State<_ProductCard> {
                                   },
                                   errorBuilder: (_, __, ___) {
                                     return Container(
-                                      color: Colors.white.withOpacity(.04),
+                                      color: imagePlaceholderBg,
                                       child: const Center(
                                         child: Icon(
                                           Icons.image_not_supported_outlined,
@@ -923,7 +1081,10 @@ class _ProductCardState extends State<_ProductCard> {
                                   duration: const Duration(milliseconds: 450),
                                   curve: Curves.elasticOut,
                                   builder: (context, scale, child) =>
-                                      Transform.scale(scale: scale, child: child),
+                                      Transform.scale(
+                                        scale: scale,
+                                        child: child,
+                                      ),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -945,8 +1106,12 @@ class _ProductCardState extends State<_ProductCard> {
                                 ),
                               ),
 
-                            // Favorite → heart pop / toggle animation
-                            const _FavoriteButton(),
+                            // Favorite → wired to the shared WishlistController
+                            // so state persists and syncs across the app.
+                            _FavoriteButton(
+                              product: product,
+                              wishlistController: widget.wishlistController,
+                            ),
 
                             /// Out of stock overlay
                             if (!inStock)
@@ -966,7 +1131,9 @@ class _ProductCardState extends State<_ProductCard> {
                                       decoration: BoxDecoration(
                                         color: Colors.black.withOpacity(.6),
                                         borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: Colors.white24),
+                                        border: Border.all(
+                                          color: Colors.white24,
+                                        ),
                                       ),
                                       child: const Text(
                                         "Out of Stock",
@@ -999,8 +1166,8 @@ class _ProductCardState extends State<_ProductCard> {
                             product.name ?? "",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: nameColor,
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1016,7 +1183,7 @@ class _ProductCardState extends State<_ProductCard> {
                                 curve: Curves.easeOutCubic,
                                 builder: (context, value, child) => Text(
                                   "₹${value.toStringAsFixed(0)}",
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: primary,
                                     fontSize: 17,
                                     fontWeight: FontWeight.bold,
@@ -1029,8 +1196,8 @@ class _ProductCardState extends State<_ProductCard> {
                                   padding: const EdgeInsets.only(top: 2),
                                   child: Text(
                                     "₹${previousPrice.toStringAsFixed(0)}",
-                                    style: const TextStyle(
-                                      color: Colors.white38,
+                                    style: TextStyle(
+                                      color: mutedColor,
                                       fontSize: 11,
                                       decoration: TextDecoration.lineThrough,
                                     ),
@@ -1065,45 +1232,87 @@ class _ProductCardState extends State<_ProductCard> {
 
 /// ============================= Favorite button =====================================
 
-class _FavoriteButton extends StatefulWidget {
-  const _FavoriteButton();
+/// Wired to the shared [WishlistController] (same instance used across
+/// AllProductsScreen / product_details_screen.dart) instead of local
+/// widget state, so the heart state stays in sync app-wide.
+class _FavoriteButton extends StatelessWidget {
+  final Data product;
+  final WishlistController wishlistController;
 
-  @override
-  State<_FavoriteButton> createState() => _FavoriteButtonState();
-}
-
-class _FavoriteButtonState extends State<_FavoriteButton> {
-  bool _fav = false;
+  const _FavoriteButton({
+    required this.product,
+    required this.wishlistController,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final int id = product.id ?? 0;
+
     return Positioned(
       top: 10,
       right: 10,
-      child: GestureDetector(
-        onTap: () => setState(() => _fav = !_fav),
-        // Heart → pop/bounce whenever it's toggled.
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey<bool>(_fav),
-          tween: Tween(begin: 0.5, end: 1.0),
-          duration: const Duration(milliseconds: 380),
-          curve: Curves.elasticOut,
-          builder: (context, scale, child) =>
-              Transform.scale(scale: scale, child: child),
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(.35),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              _fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              color: _fav ? Colors.redAccent : Colors.white,
-              size: 16,
+      child: Obx(() {
+        final isSaved = wishlistController.wishlist.any((e) => e.id == id);
+
+        return GestureDetector(
+          onTap: () {
+            if (isSaved) {
+              wishlistController.wishlist.removeWhere((e) => e.id == id);
+              _showAnimatedSnackbar(
+                "Removed",
+                "${product.name} removed from wishlist",
+              );
+            } else {
+              wishlistController.wishlist.add(
+                WishlistItem(
+                  wishlistId: 0,
+                  id: id,
+                  categoryId: product.categoryId ?? 0,
+                  name: product.name ?? '',
+                  slug: product.slug ?? '',
+                  sku: '',
+                  tags: null,
+                  video: null,
+                  sortDetails: '',
+                  details: '',
+                  photo: product.photo ?? '',
+                  discountPrice: (product.discountPrice ?? 0).toDouble(),
+                  previousPrice: 0,
+                  stock: 1,
+                  thumbnail: product.photo ?? '',
+                ),
+              );
+              _showAnimatedSnackbar(
+                "Added to Wishlist",
+                "${product.name} added to wishlist",
+              );
+            }
+          },
+          // Heart → pop/bounce whenever it's toggled.
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey<bool>(isSaved),
+            tween: Tween(begin: 0.5, end: 1.0),
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.elasticOut,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(.35),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isSaved
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: isSaved ? Colors.redAccent : Colors.white,
+                size: 16,
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }
@@ -1129,18 +1338,21 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
   bool _pressed = false;
   bool _justAdded = false;
 
-  static const Color primary = CategoryUiScreen.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = CategoryUiScreen.primaryDark;
 
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final cartItem = widget.cartController.cartItems
-          .firstWhereOrNull((e) => e.itemId == widget.product.id);
+      final cartItem = widget.cartController.cartItems.firstWhereOrNull(
+        (e) => e.itemId == widget.product.id,
+      );
       final qty = cartItem?.qty ?? 0;
 
       return GestureDetector(
-        onTapDown: widget.inStock ? (_) => setState(() => _pressed = true) : null,
+        onTapDown: widget.inStock
+            ? (_) => setState(() => _pressed = true)
+            : null,
         onTapCancel: () => setState(() => _pressed = false),
         onTapUp: (_) => setState(() => _pressed = false),
         // Add Cart → Scale (+ Ripple via the InkWell below)
@@ -1155,28 +1367,28 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
               onTap: !widget.inStock
                   ? null
                   : () {
-                widget.cartController.addToCart(
-                  CartItem(
-                    cartId: 0,
-                    itemId: widget.product.id ?? 0,
-                    qty: 1,
-                    name: widget.product.name ?? "",
-                    slug: widget.product.slug ?? "",
-                    photo: widget.product.photo ?? "",
-                    discountPrice: widget.product.discountPrice ?? 0,
-                    previousPrice: widget.product.previousPrice ?? 0,
-                    attributes: [],
-                  ),
-                );
+                      widget.cartController.addToCart(
+                        CartItem(
+                          cartId: 0,
+                          itemId: widget.product.id ?? 0,
+                          qty: 1,
+                          name: widget.product.name ?? "",
+                          slug: widget.product.slug ?? "",
+                          photo: widget.product.photo ?? "",
+                          discountPrice: widget.product.discountPrice ?? 0,
+                          previousPrice: widget.product.previousPrice ?? 0,
+                          attributes: [],
+                        ),
+                      );
 
-                // Icon → morphs into a checkmark briefly, then reverts.
-                setState(() => _justAdded = true);
-                Future.delayed(const Duration(milliseconds: 900), () {
-                  if (mounted) setState(() => _justAdded = false);
-                });
+                      // Icon → morphs into a checkmark briefly, then reverts.
+                      setState(() => _justAdded = true);
+                      Future.delayed(const Duration(milliseconds: 900), () {
+                        if (mounted) setState(() => _justAdded = false);
+                      });
 
-                _showAnimatedSnackbar("Success", "Added to cart");
-              },
+                      _showAnimatedSnackbar("Success", "Added to cart");
+                    },
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -1185,22 +1397,24 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
                     width: 38,
                     decoration: BoxDecoration(
                       gradient: widget.inStock
-                          ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [primary, primaryDark],
-                      )
+                          ? LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [primary, primaryDark],
+                            )
                           : null,
-                      color: widget.inStock ? null : Colors.white.withOpacity(.08),
+                      color: widget.inStock
+                          ? null
+                          : Colors.white.withOpacity(.08),
                       shape: BoxShape.circle,
                       boxShadow: widget.inStock
                           ? [
-                        BoxShadow(
-                          color: primary.withOpacity(.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
+                              BoxShadow(
+                                color: primary.withOpacity(.35),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ]
                           : [],
                     ),
                     child: AnimatedSwitcher(

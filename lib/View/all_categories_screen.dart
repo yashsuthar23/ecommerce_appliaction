@@ -21,7 +21,8 @@ import 'website_services_screen.dart';
 import 'women_clothes_screen.dart';
 import 'all_products_screen.dart';
 
-
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 IconData categoryIconFor(String name) {
   switch (name.toLowerCase()) {
     case "web themes & templates":
@@ -65,10 +66,55 @@ class AllCategoriesScreen extends StatefulWidget {
 
 class _AllCategoriesScreenState extends State<AllCategoriesScreen>
     with TickerProviderStateMixin {
-  static const Color primary = Color(0xFF19D3C5);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF062B3A);
   static const Color cardBg = Color(0xFF1B4B59);
   static const Color accentYellow = Color(0xFFFFD700);
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _fieldBg = Colors.white.withOpacity(.08);
+  Color _fieldBorder = Colors.white.withOpacity(.08);
+  Color _cardBgDyn = const Color(0xFF1B4B59);
+  List<Color> _bgGradient = const [
+    Color(0xFF051E2B),
+    Color(0xFF083344),
+    Color(0xFF0B4654),
+  ];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _fieldBg = Colors.white.withOpacity(.08);
+      _fieldBorder = Colors.white.withOpacity(.08);
+      _cardBgDyn = const Color(0xFF1B4B59);
+      _bgGradient = const [
+        Color(0xFF051E2B),
+        Color(0xFF083344),
+        Color(0xFF0B4654),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _fieldBg = Colors.white;
+      _fieldBorder = const Color(0xFFD8EDEA);
+      _cardBgDyn = Colors.white;
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
 
   final BannerController bannerController = Get.put(BannerController());
   final CategoryController categoryController = Get.put(CategoryController());
@@ -138,11 +184,11 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
 
     _searchSlide = Tween<Offset>(begin: const Offset(0, 0.25), end: Offset.zero)
         .animate(
-      CurvedAnimation(
-        parent: _pageAnimationController,
-        curve: const Interval(0.12, 0.38, curve: Curves.easeOutCubic),
-      ),
-    );
+          CurvedAnimation(
+            parent: _pageAnimationController,
+            curve: const Interval(0.12, 0.38, curve: Curves.easeOutCubic),
+          ),
+        );
 
     _bannerFade = CurvedAnimation(
       parent: _pageAnimationController,
@@ -163,11 +209,11 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
 
     _dealSlide = Tween<Offset>(begin: const Offset(0, 0.20), end: Offset.zero)
         .animate(
-      CurvedAnimation(
-        parent: _pageAnimationController,
-        curve: const Interval(0.40, 0.68, curve: Curves.easeOutCubic),
-      ),
-    );
+          CurvedAnimation(
+            parent: _pageAnimationController,
+            curve: const Interval(0.40, 0.68, curve: Curves.easeOutCubic),
+          ),
+        );
 
     _categoryTitleFade = CurvedAnimation(
       parent: _pageAnimationController,
@@ -331,15 +377,17 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF051E2B), Color(0xFF083344), Color(0xFF0B4654)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
@@ -356,7 +404,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
               Expanded(
                 child: RefreshIndicator(
                   color: primary,
-                  backgroundColor: darkBg,
+                  backgroundColor: _cardBgDyn,
                   onRefresh: _handleRefresh,
                   child: SingleChildScrollView(
                     physics: const BouncingScrollPhysics(
@@ -404,14 +452,16 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                               opacity: _categoryTitleFade,
                               child: SlideTransition(
                                 position: _categoryTitleSlide,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 20),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
                                   child: Text(
                                     "Shop by Category",
                                     style: TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.white,
+                                      color: _onBg,
                                       letterSpacing: 0.5,
                                     ),
                                   ),
@@ -448,22 +498,20 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
       child: Container(
         height: 55,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.08),
+          color: _fieldBg,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: _isListening
-                ? primary.withOpacity(0.6)
-                : Colors.white.withOpacity(0.08),
+            color: _isListening ? primary.withOpacity(0.6) : _fieldBorder,
           ),
         ),
         child: TextField(
           controller: searchController,
-          style: const TextStyle(color: Colors.white, fontSize: 15),
+          style: TextStyle(color: _onBg, fontSize: 15),
           textAlignVertical: TextAlignVertical.center,
           decoration: InputDecoration(
             contentPadding: const EdgeInsets.symmetric(vertical: 16),
             border: InputBorder.none,
-            prefixIcon: const Icon(
+            prefixIcon: Icon(
               Icons.search_rounded,
               color: primary,
               size: 24,
@@ -471,18 +519,14 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
             hintText: _isListening
                 ? "Listening..."
                 : "Search brands, categories, products...",
-            hintStyle: const TextStyle(color: Colors.white54, fontSize: 14),
+            hintStyle: TextStyle(color: _onBgFaint, fontSize: 14),
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (searchQuery.isNotEmpty)
                   IconButton(
                     splashRadius: 18,
-                    icon: const Icon(
-                      Icons.close,
-                      color: Colors.white60,
-                      size: 20,
-                    ),
+                    icon: Icon(Icons.close, color: _onBgFaint, size: 20),
                     onPressed: () {
                       searchController.clear();
 
@@ -495,11 +539,9 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: Icon(
-                      _isListening
-                          ? Icons.mic_rounded
-                          : Icons.mic_none_rounded,
+                      _isListening ? Icons.mic_rounded : Icons.mic_none_rounded,
                       key: ValueKey(_isListening),
-                      color: _isListening ? primary : Colors.white70,
+                      color: _isListening ? primary : _onBgMuted,
                     ),
                   ),
                   onPressed: _toggleVoiceSearch,
@@ -525,80 +567,118 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(22),
           gradient: const LinearGradient(
             colors: [Color(0xFF165A6E), Color(0xFF104454)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          border: Border.all(color: primary.withOpacity(0.2)),
+          border: Border.all(color: primary.withOpacity(0.25)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.12),
+              blurRadius: 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            // ============================================================
+            // LEFT CONTENT
+            // ============================================================
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  // LIMITED TIME + TIMER
                   Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 9,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.redAccent,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(7),
                         ),
                         child: const Text(
                           "LIMITED TIME",
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 9,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
                           ),
                         ),
                       ),
+
                       const SizedBox(width: 8),
-                      Obx(
-                            () => Text(
-                          "Ends in: ${flashSaleController.formattedTime}",
-                          style: const TextStyle(
-                            color: accentYellow,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
+
+                      Flexible(
+                        child: Obx(
+                          () => Text(
+                            "Ends in: ${flashSaleController.formattedTime}",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFFFD700),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+
+                  const SizedBox(height: 9),
+
+                  // TITLE
                   const Text(
                     "Mega Sale Live! 🔥",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
                     ),
                   ),
+
                   const SizedBox(height: 4),
-                  const Text(
+
+                  // DESCRIPTION
+                  Text(
                     "Get up to 60% off on premium devices, apparel, and lifestyle items.",
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white70,
+                      color: Colors.white.withOpacity(0.72),
                       fontSize: 11,
                       height: 1.3,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ],
               ),
             ),
+
             const SizedBox(width: 12),
+
+            // ============================================================
+            // GRAB NOW BUTTON
+            // ============================================================
             Obx(
-                  () => AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
+              () => AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
                 transitionBuilder: (child, animation) {
                   return ScaleTransition(
                     scale: animation,
@@ -607,30 +687,30 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                 },
                 child: flashSaleController.isFlashSaleRunning
                     ? ElevatedButton(
-                  key: const ValueKey("grab_now"),
-                  onPressed: () {
-                    Get.to(() => FlashSaleProductScreen());
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primary,
-                    foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                  ),
-                  child: const Text(
-                    "Grab Now",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                )
+                        key: const ValueKey("grab_now"),
+                        onPressed: () {
+                          Get.to(() => FlashSaleProductScreen());
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primary,
+                          foregroundColor: Colors.black,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 17,
+                            vertical: 11,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          "Grab Now",
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
                     : const SizedBox(key: ValueKey("empty_grab")),
               ),
             ),
@@ -655,13 +735,13 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
               height: 52,
               width: 52,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.12),
+                color: _fieldBg,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.white.withOpacity(.08)),
+                border: Border.all(color: _fieldBorder),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: Colors.white,
+                color: _onBg,
                 size: 20,
               ),
             ),
@@ -669,22 +749,22 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
 
           const SizedBox(width: 16),
 
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   "Categories",
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _onBg,
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
                   "Discover absolute best deals today",
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                  style: TextStyle(color: _onBgMuted, fontSize: 12),
                 ),
               ],
             ),
@@ -748,7 +828,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
   Widget _banner() {
     return Obx(() {
       if (bannerController.isLoading.value) {
-        return const SizedBox(
+        return SizedBox(
           height: 220,
           child: Center(child: CircularProgressIndicator(color: primary)),
         );
@@ -924,8 +1004,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
         }
 
         return Container(
-          color: cardBg,
-          child: const Center(
+          color: _cardBgDyn,
+          child: Center(
             child: SizedBox(
               height: 26,
               width: 26,
@@ -939,12 +1019,12 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
       },
       errorBuilder: (context, error, stackTrace) {
         return Container(
-          color: cardBg,
-          child: const Center(
+          color: _cardBgDyn,
+          child: Center(
             child: Icon(
               Icons.image_not_supported_outlined,
               size: 42,
-              color: Colors.white38,
+              color: _onBgFainter,
             ),
           ),
         );
@@ -959,7 +1039,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
   Widget _categoryGrid() {
     return Obx(() {
       if (categoryController.isLoading.value) {
-        return const Padding(
+        return Padding(
           padding: EdgeInsets.only(top: 80),
           child: Center(child: CircularProgressIndicator(color: primary)),
         );
@@ -967,9 +1047,9 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
 
       if (categoryController.categoryList.isEmpty) {
         return _animatedEmptyState(
-          const Text(
+          Text(
             "No Categories Found",
-            style: TextStyle(color: Colors.white, fontSize: 16),
+            style: TextStyle(color: _onBg, fontSize: 16),
           ),
         );
       }
@@ -980,14 +1060,14 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
       final filteredCategories = searchQuery.isEmpty
           ? categories
           : categories
-          .where((c) => c.name.toLowerCase().contains(searchQuery))
-          .toList();
+                .where((c) => c.name.toLowerCase().contains(searchQuery))
+                .toList();
 
       if (filteredCategories.isEmpty) {
         return _animatedEmptyState(
           Text(
             'No categories match "$searchQuery"',
-            style: const TextStyle(color: Colors.white70, fontSize: 15),
+            style: TextStyle(color: _onBgMuted, fontSize: 15),
             textAlign: TextAlign.center,
           ),
         );
@@ -1086,9 +1166,12 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
         category: category,
         isTrending: isTrending,
         primary: primary,
+        onBg: _onBg,
+        cardBg: _isDark ? Colors.white.withOpacity(.04) : Colors.white,
+        cardBorder: _fieldBorder,
         onTap: () {
           Get.to(
-                () => getCategoryScreen(category.name),
+            () => getCategoryScreen(category.name),
             transition: Transition.rightToLeft,
             duration: const Duration(milliseconds: 350),
           );
@@ -1203,12 +1286,18 @@ class _CategoryCardContent extends StatefulWidget {
   final bool isTrending;
   final Color primary;
   final VoidCallback onTap;
+  final Color onBg;
+  final Color cardBg;
+  final Color cardBorder;
 
   const _CategoryCardContent({
     required this.category,
     required this.isTrending,
     required this.primary,
     required this.onTap,
+    required this.onBg,
+    required this.cardBg,
+    required this.cardBorder,
   });
 
   @override
@@ -1241,21 +1330,29 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(.04),
+                  // Dark → dark glass card
+                  // Light → clean white card
+                  color: widget.cardBg,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white.withOpacity(.06)),
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.white.withOpacity(0.06),
-                      Colors.transparent,
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
+                  border: Border.all(color: widget.cardBorder, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(
+                        Theme.of(context).brightness == Brightness.dark
+                            ? 0.18
+                            : 0.06,
+                      ),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    // =====================================================
+                    // CATEGORY ICON
+                    // =====================================================
                     TweenAnimationBuilder<double>(
                       tween: Tween(begin: 0.0, end: 1.0),
                       duration: const Duration(milliseconds: 650),
@@ -1270,8 +1367,12 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
                           shape: BoxShape.circle,
                           gradient: RadialGradient(
                             colors: [
-                              widget.primary.withOpacity(.25),
-                              widget.primary.withOpacity(.01),
+                              widget.primary.withOpacity(
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? 0.25
+                                    : 0.14,
+                              ),
+                              widget.primary.withOpacity(0.01),
                             ],
                           ),
                         ),
@@ -1285,6 +1386,9 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
 
                     const SizedBox(height: 12),
 
+                    // =====================================================
+                    // CATEGORY NAME
+                    // =====================================================
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
@@ -1292,31 +1396,35 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: widget.onBg,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
+                          letterSpacing: 0.15,
                         ),
                       ),
                     ),
 
                     const SizedBox(height: 12),
 
+                    // =====================================================
+                    // EXPLORE
+                    // =====================================================
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
+                      children: [
                         Text(
                           "Explore",
                           style: TextStyle(
-                            color: Color(0xFF19D3C5),
+                            color: widget.primary,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Icon(
                           Icons.arrow_forward_ios_rounded,
-                          color: Color(0xFF19D3C5),
+                          color: widget.primary,
                           size: 10,
                         ),
                       ],
@@ -1325,6 +1433,9 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
                 ),
               ),
 
+              // ==========================================================
+              // NEW BADGE
+              // ==========================================================
               if (widget.isTrending)
                 Positioned(
                   top: 10,
@@ -1344,6 +1455,13 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
                       decoration: BoxDecoration(
                         color: Colors.orangeAccent,
                         borderRadius: BorderRadius.circular(8),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.orangeAccent.withOpacity(.25),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
                       child: const Text(
                         "NEW",
@@ -1351,6 +1469,7 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
                           color: Colors.black,
                           fontSize: 8,
                           fontWeight: FontWeight.w900,
+                          letterSpacing: .3,
                         ),
                       ),
                     ),

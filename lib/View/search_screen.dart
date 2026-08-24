@@ -8,6 +8,8 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../Model/search_model.dart';
 import '../controller/search_controller.dart' as controller;
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class SearchScreen extends StatefulWidget {
   final String? initialQuery;
 
@@ -37,8 +39,54 @@ class _SearchScreenState extends State<SearchScreen>
 
   List<String> recentSearches = [];
 
-  static const Color primaryColor = Color(0xFF22C7B8);
+  static Color get primaryColor => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF0B2239);
+
+  // ---- Theme-aware colors (recomputed in _refreshTheme every build) ----
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white54;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = darkBg;
+  Color _cardBorder = Colors.white24;
+  Color _fieldBg = Colors.white10;
+  List<Color> _bgGradient = const [
+    Color(0xFF081C34),
+    Color(0xFF0F4C5C),
+    Color(0xFF138A7E),
+  ];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white54;
+      _onBgFainter = Colors.white38;
+      _cardBg = darkBg;
+      _cardBorder = Colors.white24;
+      _fieldBg = Colors.white10;
+      _bgGradient = const [
+        Color(0xFF081C34),
+        Color(0xFF0F4C5C),
+        Color(0xFF138A7E),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldBg = const Color(0xFFF1FAF8);
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
 
   bool hasSearched = false;
 
@@ -440,7 +488,7 @@ class _SearchScreenState extends State<SearchScreen>
                                 tempRating = 0;
                               });
                             },
-                            child: const Text(
+                            child: Text(
                               "Clear All",
                               style: TextStyle(
                                 color: primaryColor,
@@ -484,7 +532,7 @@ class _SearchScreenState extends State<SearchScreen>
                             ),
                             Text(
                               "₹${tempRange.start.toInt()} - ₹${tempRange.end.toInt()}",
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: primaryColor,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
@@ -734,17 +782,18 @@ class _SearchScreenState extends State<SearchScreen>
   // =========================================================
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
     final query = searchTextController.text.trim();
 
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF081C34), Color(0xFF0F4C5C), Color(0xFF138A7E)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
@@ -759,34 +808,34 @@ class _SearchScreenState extends State<SearchScreen>
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(.15),
+                          color: _onBg.withOpacity(.15),
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back_ios_new,
-                          color: Colors.white,
+                          color: _onBg,
                           size: 20,
                         ),
                       ),
                     ),
                     const SizedBox(width: 15),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             "Search Products",
                             style: TextStyle(
-                              color: Colors.white,
+                              color: _onBg,
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
                             "Find your favorite products",
                             style: TextStyle(
-                              color: Colors.white70,
+                              color: _onBgMuted,
                               fontSize: 12,
                             ),
                           ),
@@ -797,7 +846,6 @@ class _SearchScreenState extends State<SearchScreen>
                 ),
               ),
 
-              // Replace the "search bar with mic + camera" Padding block in build() with this:
               FadeTransition(
                 opacity: _headerFade,
                 child: SlideTransition(
@@ -807,22 +855,22 @@ class _SearchScreenState extends State<SearchScreen>
                     child: Container(
                       height: 55,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.08),
+                        color: _fieldBg,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: _isListening
                               ? primaryColor.withOpacity(0.6)
                               : (searchFocus.hasFocus
-                                    ? primaryColor.withOpacity(0.6)
-                                    : Colors.white.withOpacity(0.08)),
+                              ? primaryColor.withOpacity(0.6)
+                              : _cardBorder),
                         ),
                       ),
                       child: TextField(
                         controller: searchTextController,
                         focusNode: searchFocus,
                         autofocus: widget.initialQuery == null,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: _onBg,
                           fontSize: 15,
                         ),
                         textAlignVertical: TextAlignVertical.center,
@@ -838,16 +886,16 @@ class _SearchScreenState extends State<SearchScreen>
                             Icons.search_rounded,
                             color: searchFocus.hasFocus
                                 ? primaryColor
-                                : Colors.white70,
+                                : _onBgMuted,
                             size: 24,
                           ),
                           hintText: _isListening
                               ? (_liveVoiceText.value.isEmpty
-                                    ? "Listening..."
-                                    : _liveVoiceText.value)
+                              ? "Listening..."
+                              : _liveVoiceText.value)
                               : "Search for products, brands and more",
-                          hintStyle: const TextStyle(
-                            color: Colors.white54,
+                          hintStyle: TextStyle(
+                            color: _onBgFaint,
                             fontSize: 14,
                           ),
                           suffixIcon: Row(
@@ -856,9 +904,9 @@ class _SearchScreenState extends State<SearchScreen>
                               if (query.isNotEmpty)
                                 IconButton(
                                   splashRadius: 18,
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.close,
-                                    color: Colors.white60,
+                                    color: _onBgFaint,
                                     size: 20,
                                   ),
                                   onPressed: _clearQuery,
@@ -873,7 +921,7 @@ class _SearchScreenState extends State<SearchScreen>
                                     key: ValueKey(_isListening),
                                     color: _isListening
                                         ? primaryColor
-                                        : Colors.white70,
+                                        : _onBgMuted,
                                   ),
                                 ),
                                 onPressed: _toggleListening,
@@ -896,70 +944,72 @@ class _SearchScreenState extends State<SearchScreen>
                   opacity: animation,
                   child: SlideTransition(
                     position:
-                        Tween<Offset>(
-                          begin: const Offset(0, -0.2),
-                          end: Offset.zero,
-                        ).animate(
-                          CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeOutCubic,
-                          ),
-                        ),
+                    Tween<Offset>(
+                      begin: const Offset(0, -0.2),
+                      end: Offset.zero,
+                    ).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutCubic,
+                      ),
+                    ),
                     child: child,
                   ),
                 ),
                 child: hasSearched
                     ? Column(
-                        key: const ValueKey('filter-sort-row'),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  _AnimatedActionChip(
-                                    icon: Icons.tune,
-                                    label: "Filter",
-                                    active: filtersActive,
-                                    primaryColor: primaryColor,
-                                    onTap: _openFilterSheet,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  _AnimatedActionChip(
-                                    icon: Icons.swap_vert,
-                                    label: sortActive ? selectedSort : "Sort",
-                                    active: sortActive,
-                                    primaryColor: primaryColor,
-                                    onTap: _openSortSheet,
-                                  ),
-                                  if (filtersActive) ...[
-                                    const SizedBox(width: 10),
-                                    GestureDetector(
-                                      onTap: _resetFilters,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 10,
-                                        ),
-                                        child: const Text(
-                                          "Reset",
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
+                  key: const ValueKey('filter-sort-row'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _AnimatedActionChip(
+                              icon: Icons.tune,
+                              label: "Filter",
+                              active: filtersActive,
+                              primaryColor: primaryColor,
+                              isDark: _isDark,
+                              onTap: _openFilterSheet,
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                        ],
-                      )
+                            const SizedBox(width: 10),
+                            _AnimatedActionChip(
+                              icon: Icons.swap_vert,
+                              label: sortActive ? selectedSort : "Sort",
+                              active: sortActive,
+                              primaryColor: primaryColor,
+                              isDark: _isDark,
+                              onTap: _openSortSheet,
+                            ),
+                            if (filtersActive) ...[
+                              const SizedBox(width: 10),
+                              GestureDetector(
+                                onTap: _resetFilters,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  child: Text(
+                                    "Reset",
+                                    style: TextStyle(
+                                      color: _onBgMuted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                )
                     : const SizedBox.shrink(key: ValueKey('filter-sort-empty')),
               ),
               Expanded(
@@ -967,8 +1017,8 @@ class _SearchScreenState extends State<SearchScreen>
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: !hasSearched
                       ? (query.isEmpty
-                            ? _landingView()
-                            : _suggestionsView(query))
+                      ? _landingView()
+                      : _suggestionsView(query))
                       : _resultsGrid(),
                 ),
               ),
@@ -1019,7 +1069,7 @@ class _SearchScreenState extends State<SearchScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: text.isEmpty ? Colors.white60 : Colors.white,
+                  color: text.isEmpty ? _onBgFaint : _onBg,
                   fontSize: 13.5,
                   fontWeight: text.isEmpty
                       ? FontWeight.normal
@@ -1035,12 +1085,12 @@ class _SearchScreenState extends State<SearchScreen>
           child: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(.12),
+              color: _cardBg,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.stop_rounded,
-              color: Colors.white,
+              color: _onBg,
               size: 18,
             ),
           ),
@@ -1062,14 +1112,14 @@ class _SearchScreenState extends State<SearchScreen>
                 Text(
                   "Recent Searches",
                   style: TextStyle(
-                    color: Colors.white.withOpacity(.9),
+                    color: _onBg.withOpacity(.9),
                     fontWeight: FontWeight.bold,
                     fontSize: 17,
                   ),
                 ),
                 GestureDetector(
                   onTap: () => setState(() => recentSearches.clear()),
-                  child: const Text(
+                  child: Text(
                     "Clear All",
                     style: TextStyle(
                       color: primaryColor,
@@ -1088,28 +1138,28 @@ class _SearchScreenState extends State<SearchScreen>
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.history,
-                        color: Colors.white54,
+                        color: _onBgFaint,
                         size: 18,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           term,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _onBg,
                             fontSize: 14,
                           ),
                         ),
                       ),
                       GestureDetector(
                         onTap: () => _removeRecent(term),
-                        child: const Padding(
-                          padding: EdgeInsets.all(4),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
                           child: Icon(
                             Icons.close,
-                            color: Colors.white54,
+                            color: _onBgFaint,
                             size: 16,
                           ),
                         ),
@@ -1124,7 +1174,7 @@ class _SearchScreenState extends State<SearchScreen>
           Text(
             "Trending Searches",
             style: TextStyle(
-              color: Colors.white.withOpacity(.9),
+              color: _onBg.withOpacity(.9),
               fontWeight: FontWeight.bold,
               fontSize: 17,
             ),
@@ -1153,7 +1203,7 @@ class _SearchScreenState extends State<SearchScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.local_fire_department,
                           color: primaryColor,
                           size: 15,
@@ -1161,8 +1211,8 @@ class _SearchScreenState extends State<SearchScreen>
                         const SizedBox(width: 6),
                         Text(
                           term,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _onBg,
                             fontSize: 13,
                           ),
                         ),
@@ -1181,7 +1231,7 @@ class _SearchScreenState extends State<SearchScreen>
   Widget _suggestionsView(String query) {
     return Obx(() {
       if (searchController.isLoading.value) {
-        return const Padding(
+        return Padding(
           padding: EdgeInsets.only(top: 40),
           child: Center(child: CircularProgressIndicator(color: primaryColor)),
         );
@@ -1190,12 +1240,12 @@ class _SearchScreenState extends State<SearchScreen>
       final suggestions = searchController.searchList.take(6).toList();
 
       if (suggestions.isEmpty) {
-        return const Padding(
-          padding: EdgeInsets.only(top: 40),
+        return Padding(
+          padding: const EdgeInsets.only(top: 40),
           child: Center(
             child: Text(
               "Keep typing to see suggestions...",
-              style: TextStyle(color: Colors.white54),
+              style: TextStyle(color: _onBgFaint),
             ),
           ),
         );
@@ -1220,7 +1270,7 @@ class _SearchScreenState extends State<SearchScreen>
                 ),
                 child: Text(
                   'See all results for "$query"',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: primaryColor,
                     fontWeight: FontWeight.w600,
                   ),
@@ -1236,17 +1286,17 @@ class _SearchScreenState extends State<SearchScreen>
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.search, color: Colors.white54, size: 18),
+                  Icon(Icons.search, color: _onBgFaint, size: 18),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
                       product.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: TextStyle(color: _onBg, fontSize: 14),
                     ),
                   ),
-                  const Icon(Icons.north_west, color: Colors.white38, size: 16),
+                  Icon(Icons.north_west, color: _onBgFainter, size: 16),
                 ],
               ),
             ),
@@ -1259,21 +1309,21 @@ class _SearchScreenState extends State<SearchScreen>
   Widget _resultsGrid() {
     return Obx(() {
       if (searchController.isLoading.value) {
-        return const Center(
+        return Center(
           child: CircularProgressIndicator(color: primaryColor),
         );
       }
 
       if (searchController.searchList.isEmpty) {
-        return const Center(
+        return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.search_off, size: 70, color: Colors.white54),
-              SizedBox(height: 15),
+              Icon(Icons.search_off, size: 70, color: _onBgFaint),
+              const SizedBox(height: 15),
               Text(
                 "No products found",
-                style: TextStyle(color: Colors.white70, fontSize: 16),
+                style: TextStyle(color: _onBgMuted, fontSize: 16),
               ),
             ],
           ),
@@ -1288,16 +1338,16 @@ class _SearchScreenState extends State<SearchScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.filter_alt_off, size: 70, color: Colors.white54),
+              Icon(Icons.filter_alt_off, size: 70, color: _onBgFaint),
               const SizedBox(height: 15),
-              const Text(
+              Text(
                 "No products match your filters",
-                style: TextStyle(color: Colors.white70, fontSize: 16),
+                style: TextStyle(color: _onBgMuted, fontSize: 16),
               ),
               const SizedBox(height: 10),
               TextButton(
                 onPressed: _resetFilters,
-                child: const Text(
+                child: Text(
                   "Clear Filters",
                   style: TextStyle(color: primaryColor),
                 ),
@@ -1312,7 +1362,7 @@ class _SearchScreenState extends State<SearchScreen>
       // cross-fade the old grid out and the new grid in.
       final resultsKey = ValueKey(
         '${searchTextController.text}_${filteredList.length}_'
-        '${selectedSort}_${priceRange.start}_${priceRange.end}_$minRating',
+            '${selectedSort}_${priceRange.start}_${priceRange.end}_$minRating',
       );
 
       return AnimatedSwitcher(
@@ -1329,7 +1379,7 @@ class _SearchScreenState extends State<SearchScreen>
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(
                 "Showing ${filteredList.length} of $totalCount products",
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: _onBgFaint, fontSize: 12),
               ),
             ),
             Expanded(
@@ -1357,8 +1407,8 @@ class _SearchScreenState extends State<SearchScreen>
 
   Widget _productCard(SearchProduct product, int index) {
     final double? originalPrice =
-        product.previousPrice != null &&
-            product.previousPrice! > product.discountPrice
+    product.previousPrice != null &&
+        product.previousPrice! > product.discountPrice
         ? product.previousPrice
         : null;
     const double rating = 4.8;
@@ -1371,9 +1421,9 @@ class _SearchScreenState extends State<SearchScreen>
       onTap: () => Get.to(() => ProductDetailsScreen(productId: product.id)),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.10),
+          color: _fieldBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withOpacity(.08)),
+          border: Border.all(color: _cardBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1395,7 +1445,7 @@ class _SearchScreenState extends State<SearchScreen>
                         width: double.infinity,
                         errorBuilder: (_, __, ___) => Container(
                           color: Colors.black12,
-                          child: const Icon(Icons.image, color: Colors.white38),
+                          child: Icon(Icons.image, color: _onBgFainter),
                         ),
                       ),
                     ),
@@ -1465,8 +1515,8 @@ class _SearchScreenState extends State<SearchScreen>
                     product.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: _onBg,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       height: 1.2,
@@ -1477,7 +1527,7 @@ class _SearchScreenState extends State<SearchScreen>
                     children: [
                       Text(
                         "₹${product.discountPrice.toStringAsFixed(0)}",
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: primaryColor,
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -1488,8 +1538,8 @@ class _SearchScreenState extends State<SearchScreen>
                         const SizedBox(width: 6),
                         Text(
                           "₹${originalPrice.toStringAsFixed(0)}",
-                          style: const TextStyle(
-                            color: Colors.white38,
+                          style: TextStyle(
+                            color: _onBgFainter,
                             fontSize: 11,
                             decoration: TextDecoration.lineThrough,
                           ),
@@ -1517,6 +1567,7 @@ class _AnimatedActionChip extends StatefulWidget {
   final String label;
   final bool active;
   final Color primaryColor;
+  final bool isDark;
   final VoidCallback onTap;
 
   const _AnimatedActionChip({
@@ -1524,13 +1575,13 @@ class _AnimatedActionChip extends StatefulWidget {
     required this.label,
     required this.active,
     required this.primaryColor,
+    required this.isDark,
     required this.onTap,
   });
 
   @override
   State<_AnimatedActionChip> createState() => _AnimatedActionChipState();
 }
-
 class _AnimatedActionChipState extends State<_AnimatedActionChip> {
   double _scale = 1.0;
 
@@ -1542,6 +1593,27 @@ class _AnimatedActionChipState extends State<_AnimatedActionChip> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark =
+        Theme.of(context).brightness == Brightness.dark;
+
+    final Color backgroundColor = widget.active
+        ? widget.primaryColor
+        : isDark
+        ? Colors.white.withOpacity(.12)
+        : const Color(0xFFE8F4F2);
+
+    final Color borderColor = widget.active
+        ? widget.primaryColor
+        : isDark
+        ? Colors.white.withOpacity(.15)
+        : const Color(0xFFC8E2DE);
+
+    final Color contentColor = widget.active
+        ? Colors.white
+        : isDark
+        ? Colors.white
+        : const Color(0xFF244B50);
+
     return GestureDetector(
       onTapDown: _onTapDown,
       onTapUp: _onTapUp,
@@ -1551,34 +1623,41 @@ class _AnimatedActionChipState extends State<_AnimatedActionChip> {
         duration: const Duration(milliseconds: 100),
         curve: Curves.easeOut,
         child: Material(
-          color: widget.active
-              ? widget.primaryColor
-              : Colors.white.withOpacity(.12),
+          color: backgroundColor,
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
-            splashColor: Colors.white.withOpacity(.25),
-            highlightColor: Colors.white.withOpacity(.08),
+            splashColor: isDark
+                ? Colors.white.withOpacity(.25)
+                : widget.primaryColor.withOpacity(.12),
+            highlightColor: isDark
+                ? Colors.white.withOpacity(.08)
+                : widget.primaryColor.withOpacity(.06),
             onTap: widget.onTap,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: widget.active
-                      ? widget.primaryColor
-                      : Colors.white.withOpacity(.15),
+                  color: borderColor,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.icon, color: Colors.white, size: 16),
+                  Icon(
+                    widget.icon,
+                    color: contentColor,
+                    size: 16,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     widget.label,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: contentColor,
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
                     ),

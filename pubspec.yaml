@@ -58,6 +58,8 @@ dependencies:
   google_mlkit_image_labeling:
   file_selector:
   cupertino_icons: ^1.0.8
+  path_provider:
+  open_filex:
 
 
 dev_dependencies:

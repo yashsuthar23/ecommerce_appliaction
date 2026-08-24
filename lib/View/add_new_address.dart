@@ -10,6 +10,8 @@ import 'package:geolocator/geolocator.dart';
 import '../Controller/address_controller.dart';
 import '../Model/address_model.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class AddNewAddressScreen extends StatefulWidget {
   const AddNewAddressScreen({super.key});
 
@@ -23,8 +25,41 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
 
   final AddressController controller = Get.find<AddressController>();
 
-  static const Color primary = Color(0xFF18C5B5);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF071C2F);
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white.withOpacity(.75);
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.10);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  Color _fieldBg = Colors.white.withOpacity(.08);
+  List<Color> _bgGradient = const [darkBg, Color(0xFF0D6A62)];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white.withOpacity(.75);
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.10);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _fieldBg = Colors.white.withOpacity(.08);
+      _bgGradient = const [darkBg, Color(0xFF0D6A62)];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldBg = const Color(0xFFF1FAF8);
+      _bgGradient = const [Color(0xFFEFFBF9), Color(0xFFD7EFEA)];
+    }
+  }
 
   final shipAddress1 = TextEditingController();
   final shipAddress2 = TextEditingController();
@@ -553,16 +588,18 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       resizeToAvoidBottomInset: true,
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [darkBg, Color(0xFF0D6A62)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
@@ -681,6 +718,10 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                                 height: 58,
                                 // 7. Save button — scale on press +
                                 // AnimatedSwitcher between text/spinner.
+                                // NOTE: this button always sits on the fixed
+                                // `primary` teal background, in both themes,
+                                // so its content stays white in both themes
+                                // too (not tied to _onBg).
                                 child: _PressScale(
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
@@ -758,23 +799,23 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(.08),
+                  color: _cardBorder,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.arrow_back_ios_new,
-                  color: Colors.white,
+                  color: _onBg,
                   size: 18,
                 ),
               ),
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Text(
               "Set delivery location",
               style: TextStyle(
-                color: Colors.white,
+                color: _onBg,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
@@ -884,7 +925,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                 top: 12,
                 left: 12,
                 child: _pillBadge(
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 14,
                     height: 14,
                     child: CircularProgressIndicator(
@@ -919,7 +960,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
           color: _justUpdated
               ? primary.withOpacity(.10)
-              : Colors.white.withOpacity(.05),
+              : _onBg.withOpacity(.05),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -992,8 +1033,8 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                           if ((_previewArea ?? '').isNotEmpty) _previewArea,
                         ].whereType<String>().join(" · ")
                             : "Drag the map — the address below updates automatically",
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: _onBgMuted,
                           fontSize: 12.5,
                           height: 1.4,
                         ),
@@ -1009,6 +1050,9 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
     );
   }
 
+  // NOTE: this badge always floats over the map tiles (a fixed-color
+  // surface, not the themed page background), so its colors are
+  // intentionally hardcoded in both themes rather than driven by _onBg.
   Widget _pillBadge({required Widget child, required String label}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1030,6 +1074,9 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
     );
   }
 
+  // NOTE: this is a floating FAB over the map (fixed white circle with a
+  // dark icon), not part of the themed page background, so it stays the
+  // same in both themes rather than following _onBg/darkBg.
   Widget _roundIconButton({
     IconData? icon,
     bool loading = false,
@@ -1053,7 +1100,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
           ],
         ),
         child: loading
-            ? const Padding(
+            ? Padding(
           padding: EdgeInsets.all(12),
           child: CircularProgressIndicator(
             strokeWidth: 2.2,
@@ -1080,7 +1127,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       controller: controller,
       keyboardType: keyboard,
       onFieldSubmitted: onSubmitted,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: _onBg),
       validator: required
           ? (value) {
         if (value == null || value.trim().isEmpty) {
@@ -1090,11 +1137,11 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       }
           : null,
       decoration: InputDecoration(
-        prefixIcon: Icon(icon, color: Colors.white70),
+        prefixIcon: Icon(icon, color: _onBgMuted),
         hintText: hint,
-        hintStyle: const TextStyle(color: Colors.white60),
+        hintStyle: TextStyle(color: _onBgFaint),
         filled: true,
-        fillColor: Colors.white.withOpacity(.08),
+        fillColor: _fieldBg,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 20,
           vertical: 18,
@@ -1105,11 +1152,11 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(.08)),
+          borderSide: BorderSide(color: _cardBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: primary, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),

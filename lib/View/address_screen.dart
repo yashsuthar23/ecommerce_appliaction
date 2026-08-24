@@ -5,6 +5,8 @@ import '../Controller/address_controller.dart';
 import '../Controller/profile_controller.dart';
 import 'add_new_address.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class AddressScreen extends StatefulWidget {
   const AddressScreen({super.key});
 
@@ -17,8 +19,38 @@ class _AddressScreenState extends State<AddressScreen>
   final AddressController controller = Get.put(AddressController());
   final ProfileController profileController = Get.find();
 
-  static const Color primary = Color(0xFF18C5B5);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF071C2F);
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white54;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.08);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  List<Color> _bgGradient = const [darkBg, Color(0xFF0E5B59)];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white54;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.08);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _bgGradient = const [darkBg, Color(0xFF0E5B59)];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _bgGradient = const [Color(0xFFEFFBF9), Color(0xFFD7EFEA)];
+    }
+  }
 
   late AnimationController _pageAnimationController;
   late AnimationController _buttonAnimationController;
@@ -122,18 +154,17 @@ class _AddressScreenState extends State<AddressScreen>
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              darkBg,
-              Color(0xFF0E5B59),
-            ],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
@@ -154,7 +185,7 @@ class _AddressScreenState extends State<AddressScreen>
               Expanded(
                 child: Obx(() {
                   if (controller.isLoading.value) {
-                    return const Center(
+                    return Center(
                       child: CircularProgressIndicator(
                         color: primary,
                       ),
@@ -188,15 +219,15 @@ class _AddressScreenState extends State<AddressScreen>
                             // ================= ADDRESS =================
 
                             else ...[
-                              const Padding(
-                                padding: EdgeInsets.symmetric(
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
                                   vertical: 10,
                                 ),
                                 child: Text(
                                   "SAVED ADDRESS",
                                   style: TextStyle(
-                                    color: Colors.white54,
+                                    color: _onBgFaint,
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 0.8,
@@ -281,24 +312,24 @@ class _AddressScreenState extends State<AddressScreen>
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(.08),
+                  color: _cardBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.arrow_back_ios_new,
-                  color: Colors.white,
+                  color: _onBg,
                   size: 18,
                 ),
               ),
             ),
           ),
 
-          const Expanded(
+          Expanded(
             child: Center(
               child: Text(
                 "Manage Addresses",
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _onBg,
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -408,35 +439,27 @@ class _AddressScreenState extends State<AddressScreen>
       padding: const EdgeInsets.all(30),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.08),
+        color: _cardBg,
         borderRadius: BorderRadius.circular(25),
-        border: Border.all(
-          color: Colors.white.withOpacity(.06),
-        ),
+        border: Border.all(color: _cardBorder),
       ),
-      child: const Column(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             Icons.location_off,
-            color: Colors.white70,
+            color: _onBgMuted,
             size: 60,
           ),
-          SizedBox(height: 15),
+          const SizedBox(height: 15),
           Text(
             "No Address Found",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-            ),
+            style: TextStyle(color: _onBg, fontSize: 18),
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
             "Add a delivery address to continue",
-            style: TextStyle(
-              color: Colors.white54,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: _onBgFaint, fontSize: 13),
           ),
         ],
       ),
@@ -459,12 +482,10 @@ class _AddressScreenState extends State<AddressScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.08),
+        color: _cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDefault
-              ? primary.withOpacity(.6)
-              : Colors.white.withOpacity(.08),
+          color: isDefault ? primary.withOpacity(.6) : _cardBorder,
           width: isDefault ? 1.4 : 1,
         ),
         boxShadow: [
@@ -484,9 +505,7 @@ class _AddressScreenState extends State<AddressScreen>
               isDefault
                   ? Icons.radio_button_checked
                   : Icons.radio_button_off,
-              color: isDefault
-                  ? primary
-                  : Colors.white38,
+              color: isDefault ? primary : _onBgFainter,
               size: 20,
             ),
           ),
@@ -513,7 +532,7 @@ class _AddressScreenState extends State<AddressScreen>
                       ),
                       child: Text(
                         tag.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: primary,
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
@@ -524,10 +543,10 @@ class _AddressScreenState extends State<AddressScreen>
 
                     if (isDefault) ...[
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         "DEFAULT",
                         style: TextStyle(
-                          color: Colors.white38,
+                          color: _onBgFainter,
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.4,
@@ -543,8 +562,8 @@ class _AddressScreenState extends State<AddressScreen>
                   (name != null && name.trim().isNotEmpty)
                       ? name
                       : "-",
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: _onBg,
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -555,10 +574,7 @@ class _AddressScreenState extends State<AddressScreen>
                   const SizedBox(height: 3),
                   Text(
                     landmark,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: _onBgMuted, fontSize: 13),
                   ),
                 ],
 
@@ -570,10 +586,7 @@ class _AddressScreenState extends State<AddressScreen>
                         country.isNotEmpty
                         ? "$cityZip, $country"
                         : cityZip,
-                    style: const TextStyle(
-                      color: Colors.white54,
-                      fontSize: 13,
-                    ),
+                    style: TextStyle(color: _onBgFaint, fontSize: 13),
                   ),
                 ],
 
@@ -636,11 +649,9 @@ class _AddressScreenState extends State<AddressScreen>
             vertical: 7,
           ),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(.06),
+            color: _cardBg,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: Colors.white.withOpacity(.10),
-            ),
+            border: Border.all(color: _cardBorder),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -653,8 +664,8 @@ class _AddressScreenState extends State<AddressScreen>
               const SizedBox(width: 6),
               Text(
                 label,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: _onBg,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -676,7 +687,7 @@ class _AddressScreenState extends State<AddressScreen>
       height: 54,
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          side: const BorderSide(
+          side: BorderSide(
             color: primary,
             width: 1.4,
           ),
@@ -685,11 +696,11 @@ class _AddressScreenState extends State<AddressScreen>
           ),
         ),
         onPressed: _openAddNewAddress,
-        icon: const Icon(
+        icon: Icon(
           Icons.add_location_alt_outlined,
           color: primary,
         ),
-        label: const Text(
+        label: Text(
           "ADD NEW ADDRESS",
           style: TextStyle(
             color: primary,

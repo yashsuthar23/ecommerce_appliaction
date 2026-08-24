@@ -14,6 +14,8 @@ import '../Controller/order_controller.dart';
 import '../Controller/profile_controller.dart';
 import 'category_screen.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 /// Stages the "Proceed To Checkout" button morphs through:
 /// idle -> processing (address check / prep) -> ready (brief pulse right
 /// before Razorpay's native sheet opens) -> back to idle once the user
@@ -30,9 +32,42 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
-  static const Color primary = Color(0xFF18C5B5);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = Color(0xFF0E9C90);
   static const Color darkBg = Color(0xFF081B29);
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  Color _fieldBg = Colors.white.withOpacity(.10);
+  List<Color> _bgGradient = const [Color(0xFF081B29), Color(0xFF0E3B3B), Color(0xFF14766B)];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _fieldBg = Colors.white.withOpacity(.10);
+      _bgGradient = const [Color(0xFF081B29), Color(0xFF0E3B3B), Color(0xFF14766B)];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF6B8A8E);
+      _onBgFainter = const Color(0xFF8FA8AB);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldBg = const Color(0xFFF1FAF8);
+      _bgGradient = const [Color(0xFFEFFBF9), Color(0xFFE3F5F2), Color(0xFFD7EFEA)];
+    }
+  }
 
   final CartController cartController = Get.isRegistered<CartController>()
       ? Get.find<CartController>()
@@ -134,9 +169,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
     });
     Get.snackbar(
       "Payment Failed",
-      response.message ?? "Payment was cancelled or failed. Please try again.",
+      response.message ?? "Payment was cancelled or failed.",
       backgroundColor: Colors.redAccent,
-      colorText: Colors.white,
+      colorText: _onBg,
+      duration: const Duration(seconds: 5),
+      // ⭐ NEW: Retry button — re-runs the same gateway flow immediately
+      // instead of making the user hunt for the Pay button again.
+      mainButton: TextButton(
+        onPressed: () {
+          Get.closeCurrentSnackbar();
+          _openPaymentGateway();
+        },
+        child: const Text(
+          "RETRY",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+      ),
     );
   }
 
@@ -153,7 +201,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       "External Wallet Selected",
       response.walletName ?? "",
       backgroundColor: Colors.orangeAccent,
-      colorText: Colors.white,
+      colorText: _onBg,
     );
   }
 
@@ -163,7 +211,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         "Address Required",
         "Please add delivery address",
         backgroundColor: Colors.orangeAccent,
-        colorText: Colors.white,
+        colorText: _onBg,
       );
       return null;
     }
@@ -210,7 +258,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           "Address Required",
           "Please add delivery address first",
           backgroundColor: Colors.orangeAccent,
-          colorText: Colors.white,
+          colorText: _onBg,
         );
         await Get.to(() => AddressScreen());
         await addressController.fetchAddress();
@@ -269,18 +317,31 @@ class _PaymentScreenState extends State<PaymentScreen> {
       }
       Get.snackbar(
         "Payment Error",
-        "Could not open payment gateway. Please try again.",
+        "Could not open payment gateway.",
         backgroundColor: Colors.redAccent,
-        colorText: Colors.white,
+        colorText: _onBg,
+        duration: const Duration(seconds: 5),
+        mainButton: TextButton(
+          onPressed: () {
+            Get.closeCurrentSnackbar();
+            _openPaymentGateway();
+          },
+          child: const Text(
+            "RETRY",
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       body: Container(
-        color: darkBg,
+        color: _isDark ? darkBg : const Color(0xFFEFFBF9),
         child: SafeArea(
           child: Column(
             children: [
@@ -301,10 +362,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                         ),
                       ),
                       const Spacer(),
-                      const Text(
+                      Text(
                         "Checkout",
                         style: TextStyle(
-                          color: Colors.white,
+                          color: _onBg,
                           fontSize: 26,
                           fontWeight: FontWeight.bold,
                         ),
@@ -374,9 +435,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(30),
-                              color: Colors.white.withOpacity(.08),
+                              color: _cardBorder,
                               border: Border.all(
-                                color: Colors.white.withOpacity(.1),
+                                color: _onBg.withOpacity(.1),
                               ),
                             ),
                             child: Column(
@@ -416,9 +477,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                   ),
                                 ],
 
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: Divider(color: Colors.white24),
+                                  child: Divider(color: _onBgFainter),
                                 ),
 
                                 _FadeSlideIn(
@@ -471,9 +532,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
         height: 50,
         width: 50,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.12),
+          color: _cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.1)),
+          border: Border.all(color: _onBg.withOpacity(0.1)),
           boxShadow: [
             BoxShadow(
               color: primary.withOpacity(.25),
@@ -482,7 +543,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             ),
           ],
         ),
-        child: Icon(icon, color: Colors.white),
+        child: Icon(icon, color: _onBg),
       ),
     );
   }
@@ -501,34 +562,34 @@ class _PaymentScreenState extends State<PaymentScreen> {
         child: Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(.08),
+            color: _cardBorder,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withOpacity(.1)),
+            border: Border.all(color: _onBg.withOpacity(.1)),
           ),
           child: Row(
             children: [
               CircleAvatar(
                 radius: 26,
                 backgroundColor: primary.withOpacity(.15),
-                child: const Icon(Icons.location_on_outlined, color: primary),
+                child: Icon(Icons.location_on_outlined, color: primary),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: address == null
-                    ? const Text(
+                    ? Text(
                   "Add Address",
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _onBg,
                     fontWeight: FontWeight.bold,
                   ),
                 )
                     : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       "Shipping Address",
                       style: TextStyle(
-                        color: Colors.white,
+                        color: _onBg,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -536,17 +597,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     const SizedBox(height: 6),
                     Text(
                       "${address.shipAddress1 ?? ''}, ${address.shipAddress2 ?? ''}\n${address.shipCity ?? ''}, ${address.shipCountry ?? ''} - ${address.shipZip ?? ''}",
-                      style: const TextStyle(
-                        color: Colors.white70,
+                      style: TextStyle(
+                        color: _onBgMuted,
                         height: 1.4,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.arrow_forward_ios,
-                color: Colors.white70,
+                color: _onBgMuted,
                 size: 16,
               ),
             ],
@@ -566,9 +627,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
         margin: const EdgeInsets.only(bottom: 20),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.08),
+          color: _cardBorder,
           borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: Colors.white.withOpacity(.1)),
+          border: Border.all(color: _onBg.withOpacity(.1)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -578,9 +639,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
               width: 110,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.08),
+                color: _cardBorder,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Colors.white.withOpacity(0.1)),
+                border: Border.all(color: _onBg.withOpacity(0.1)),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
@@ -589,12 +650,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   fit: BoxFit.cover,
                   loadingBuilder: (context, child, progress) {
                     if (progress == null) return child;
-                    return const Center(
+                    return Center(
                       child: CircularProgressIndicator(color: primary),
                     );
                   },
-                  errorBuilder: (_, __, ___) => const Center(
-                    child: Icon(Icons.image_not_supported, color: Colors.white54),
+                  errorBuilder: (_, __, ___) => Center(
+                    child: Icon(Icons.image_not_supported, color: _onBgFaint),
                   ),
                 ),
               ),
@@ -612,8 +673,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           item.name ?? "",
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _onBg,
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
                           ),
@@ -640,13 +701,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Row(
+                  Row(
                     children: [
                       Icon(Icons.star, color: Colors.orange, size: 18),
                       SizedBox(width: 4),
                       Text(
                         "4.8",
-                        style: TextStyle(color: Colors.white70, fontSize: 15),
+                        style: TextStyle(color: _onBgMuted, fontSize: 15),
                       ),
                     ],
                   ),
@@ -654,7 +715,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   // ⭐ Animated Number for the per-item price
                   _AnimatedAmountText(
                     value: item.discountPrice ?? 0,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: primary,
                       fontSize: 30,
                       fontWeight: FontWeight.bold,
@@ -692,8 +753,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           child: Text(
                             item.qty.toString(),
                             key: ValueKey<int>(item.qty),
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: _onBg,
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
                             ),
@@ -714,7 +775,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     Text(
                       "Max quantity reached",
                       style: TextStyle(
-                        color: Colors.white.withOpacity(.5),
+                        color: _onBg.withOpacity(.5),
                         fontSize: 11,
                       ),
                     ),
@@ -740,16 +801,16 @@ class _PaymentScreenState extends State<PaymentScreen> {
         width: 44,
         decoration: BoxDecoration(
           color: enabled
-              ? Colors.white.withOpacity(.08)
-              : Colors.white.withOpacity(.04),
+              ? _cardBorder
+              : _cardBorder,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: enabled
-                ? Colors.white.withOpacity(.1)
-                : Colors.white.withOpacity(.05),
+                ? _onBg.withOpacity(.1)
+                : _onBg.withOpacity(.05),
           ),
         ),
-        child: Icon(icon, color: enabled ? primary : Colors.white24, size: 24),
+        child: Icon(icon, color: enabled ? primary : _onBgFainter, size: 24),
       ),
     );
   }
@@ -766,7 +827,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         Text(
           title,
           style: TextStyle(
-            color: big ? Colors.white : Colors.white70,
+            color: big ? _onBg : _onBgMuted,
             fontSize: big ? 18 : 15,
           ),
         ),
@@ -776,7 +837,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           value: value,
           isDiscount: isDiscount,
           style: TextStyle(
-            color: isDiscount ? Colors.greenAccent : Colors.white,
+            color: isDiscount ? Colors.greenAccent : _onBg,
             fontSize: big ? 24 : 18,
             fontWeight: FontWeight.bold,
           ),
@@ -794,7 +855,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
 /// never what flashes back into view. Purely a visual placeholder: it
 /// does no work itself and is replaced/popped by the payment callbacks.
 class _AwaitingPaymentScreen extends StatelessWidget {
-  static const Color primary = _PaymentScreenState.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = _PaymentScreenState.darkBg;
 
   const _AwaitingPaymentScreen();
@@ -809,7 +870,7 @@ class _AwaitingPaymentScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const SizedBox(
+              SizedBox(
                 height: 64,
                 width: 64,
                 child: CircularProgressIndicator(
@@ -857,7 +918,7 @@ class _PlacingOrderScreen extends StatefulWidget {
 }
 
 class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
-  static const Color primary = _PaymentScreenState.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = _PaymentScreenState.darkBg;
 
   final CartController cartController = Get.find<CartController>();
@@ -962,7 +1023,7 @@ class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const SizedBox(
+              SizedBox(
                 height: 64,
                 width: 64,
                 child: CircularProgressIndicator(
@@ -996,7 +1057,7 @@ class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
 /// Shown after a successful order/payment instead of a bottom sheet, so it
 /// takes over the whole screen rather than just the bottom half.
 class _OrderSuccessScreen extends StatelessWidget {
-  static const Color primary = _PaymentScreenState.primary;
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = _PaymentScreenState.primaryDark;
   static const Color darkBg = _PaymentScreenState.darkBg;
 
@@ -1023,7 +1084,7 @@ class _OrderSuccessScreen extends StatelessWidget {
                 // ⭐ Success Pop — circle + checkmark scale/bounce entrance,
                 // now with a soft expanding glow ring behind it (see
                 // `_ExpandingRing`).
-                const _SuccessPop(primary: primary),
+                 _SuccessPop(primary: primary),
                 const SizedBox(height: 26),
                 const Text(
                   "Order Successfully 🎉",
@@ -1058,7 +1119,7 @@ class _OrderSuccessScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         "Payment Successful",
                         style: TextStyle(
                           color: primary,

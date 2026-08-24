@@ -10,6 +10,45 @@ class ChangePasswordScreen extends StatefulWidget {
 class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white.withOpacity(.15);
+  Color _fieldFill = Colors.white.withOpacity(.10);
+  List<Color> _bgGradient = const [
+    Color(0xFF071C36),
+    Color(0xFF0F4F4A),
+    Color(0xFF1A7D73),
+  ];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white.withOpacity(.15);
+      _fieldFill = Colors.white.withOpacity(.10);
+      _bgGradient = const [
+        Color(0xFF071C36),
+        Color(0xFF0F4F4A),
+        Color(0xFF1A7D73),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldFill = const Color(0xFFF1FAF8);
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
+
   final oldPasswordController = TextEditingController();
   final newPasswordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
@@ -38,12 +77,14 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF071C36), Color(0xFF0F4F4A), Color(0xFF1A7D73)],
+            colors: _bgGradient,
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -59,7 +100,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   width: 220,
                   height: 220,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.06),
+                    color: _isDark
+                        ? Colors.white.withOpacity(.06)
+                        : Colors.teal.withOpacity(.05),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -72,7 +115,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   width: 250,
                   height: 250,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.04),
+                    color: _isDark
+                        ? Colors.white.withOpacity(.04)
+                        : Colors.teal.withOpacity(.04),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -93,12 +138,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(.12),
+                              color: _cardBg,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.arrow_back_ios_new,
-                              color: Colors.white,
+                              color: _onBg,
                               size: 18,
                             ),
                           ),
@@ -127,10 +172,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
                     const SizedBox(height: 24),
 
-                    const Text(
+                    Text(
                       "Change Password",
                       style: TextStyle(
-                        color: Colors.white,
+                        color: _onBg,
                         fontSize: 34,
                         fontWeight: FontWeight.bold,
                       ),
@@ -140,10 +185,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
                     Text(
                       "Update your account security",
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(.8),
-                        fontSize: 15,
-                      ),
+                      style: TextStyle(color: _onBgMuted, fontSize: 15),
                     ),
 
                     const SizedBox(height: 40),
@@ -152,11 +194,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(.12),
+                        color: _cardBg,
                         borderRadius: BorderRadius.circular(30),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(.15),
-                        ),
+                        border: Border.all(color: _cardBorder),
                       ),
                       child: Form(
                         key: _formKey,
@@ -252,7 +292,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     return TextFormField(
       controller: controller,
       obscureText: obscure,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: _onBg),
       validator: (value) {
         if (value == null || value.isEmpty) {
           return "Required field";
@@ -271,17 +311,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       },
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(color: Colors.white.withOpacity(.7)),
-        prefixIcon: Icon(icon, color: Colors.white70),
+        hintStyle: TextStyle(color: _onBgMuted),
+        prefixIcon: Icon(icon, color: _onBgMuted),
         suffixIcon: IconButton(
           onPressed: onTap,
           icon: Icon(
             obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-            color: Colors.white70,
+            color: _onBgMuted,
           ),
         ),
         filled: true,
-        fillColor: Colors.white.withOpacity(.10),
+        fillColor: _fieldFill,
         contentPadding: const EdgeInsets.symmetric(
           vertical: 20,
           horizontal: 18,
@@ -292,7 +332,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(.08)),
+          borderSide: BorderSide(color: _cardBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),

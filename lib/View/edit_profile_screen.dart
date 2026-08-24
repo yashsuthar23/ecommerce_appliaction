@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../Controller/profile_controller.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -11,7 +13,49 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  static const Color primary = Color(0xFF20C7B7);
+  static Color get primary => ThemeController.to.accentColor.value;
+
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white24;
+  Color _fieldFill = Colors.white.withOpacity(.10);
+  Color _avatarPlaceholderBg = Colors.white12;
+  List<Color> _bgGradient = const [
+    Color(0xFF081C2D),
+    Color(0xFF0E3D47),
+    Color(0xFF15746D),
+  ];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white24;
+      _fieldFill = Colors.white.withOpacity(.10);
+      _avatarPlaceholderBg = Colors.white12;
+      _bgGradient = const [
+        Color(0xFF081C2D),
+        Color(0xFF0E3D47),
+        Color(0xFF15746D),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _fieldFill = const Color(0xFFF1FAF8);
+      _avatarPlaceholderBg = const Color(0xFFEAF6F4);
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
 
   final ProfileController profileController = Get.find<ProfileController>();
 
@@ -101,21 +145,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF081C2D), Color(0xFF0E3D47), Color(0xFF15746D)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
           child: Obx(() {
             if (profileController.isLoading.value && !isSaving) {
-              return const Center(
+              return Center(
                 child: CircularProgressIndicator(color: primary),
               );
             }
@@ -139,17 +185,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     children: [
                       IconButton(
                         onPressed: () => Get.back(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.arrow_back_ios_new,
-                          color: Colors.white,
+                          color: _onBg,
                         ),
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           "Edit Profile",
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _onBg,
                             fontSize: 28,
                             fontWeight: FontWeight.bold,
                           ),
@@ -189,21 +235,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 errorBuilder:
                                     (context, error, stackTrace) {
                                   return Container(
-                                    color: Colors.white12,
-                                    child: const Icon(
+                                    color: _avatarPlaceholderBg,
+                                    child: Icon(
                                       Icons.person,
                                       size: 60,
-                                      color: Colors.white,
+                                      color: _onBg,
                                     ),
                                   );
                                 },
                               )
                                   : Container(
-                                color: Colors.white12,
-                                child: const Icon(
+                                color: _avatarPlaceholderBg,
+                                child: Icon(
                                   Icons.person,
                                   size: 60,
-                                  color: Colors.white,
+                                  color: _onBg,
                                 ),
                               )),
                             ),
@@ -214,7 +260,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           bottom: 0,
                           child: Container(
                             padding: const EdgeInsets.all(10),
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               color: primary,
                               shape: BoxShape.circle,
                             ),
@@ -235,9 +281,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(.12),
+                      color: _cardBg,
                       borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: Colors.white24),
+                      border: Border.all(color: _cardBorder),
                     ),
                     child: Column(
                       children: [
@@ -314,16 +360,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.10),
+        color: _fieldFill,
         borderRadius: BorderRadius.circular(18),
       ),
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
-        style: const TextStyle(color: Colors.white),
+        style: TextStyle(color: _onBg),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(color: Colors.white.withOpacity(.7)),
+          hintStyle: TextStyle(color: _onBgMuted),
           prefixIcon: Icon(icon, color: primary),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 18),

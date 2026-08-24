@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../Controller/login_controller.dart';
 import '../Controller/profile_controller.dart';
+import '../Controller/theme_controller.dart';
 
 import 'address_screen.dart';
 import 'change_password_screen.dart';
@@ -18,6 +19,8 @@ import 'order_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'terms_privacy_screen.dart';
 import 'wishlist_screen.dart';
+
+import '../Controller/app_colors.dart';
 
 const String _kPlayStoreUrl =
     "https://play.google.com/store/apps/details?id=com.sparks.ecommerce";
@@ -38,7 +41,63 @@ class _ProfileScreenState extends State<ProfileScreen>
       ? Get.find<ProfileController>()
       : Get.put(ProfileController(), permanent: true);
 
-  static const Color primary = Color(0xFF18C7B8);
+  static Color get primary => ThemeController.to.accentColor.value;
+
+  // Theme-aware colors — recomputed at the top of build() based on the
+  // active ThemeMode (Light / Dark / System), then reused by helper
+  // methods (_menuTile, dialogs, bottom sheet) that don't have their
+  // own BuildContext close at hand.
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white.withOpacity(.15);
+  Color _tileBg = Colors.white.withOpacity(.08);
+  Color _avatarPlaceholderBg = Colors.white;
+  Color _sheetBg = const Color(0xFF10303C);
+  Color _dialogBg = const Color(0xFF173C4B);
+  List<Color> _bgGradient = const [
+    Color(0xFF071E33),
+    Color(0xFF0F4F56),
+    Color(0xFF14766B),
+  ];
+
+  void _refreshThemeColors(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white.withOpacity(.15);
+      _tileBg = Colors.white.withOpacity(.08);
+      _avatarPlaceholderBg = Colors.white;
+      _sheetBg = const Color(0xFF10303C);
+      _dialogBg = const Color(0xFF173C4B);
+      _bgGradient = const [
+        Color(0xFF071E33),
+        Color(0xFF0F4F56),
+        Color(0xFF14766B),
+      ];
+    } else {
+      _onBg = const Color(0xFF0B2530);
+      _onBgMuted = const Color(0xFF4B6B70);
+      _onBgFaint = const Color(0xFF7C9599);
+      _cardBg = Colors.white;
+      _cardBorder = const Color(0xFFD8EDEA);
+      _tileBg = Colors.white;
+      _avatarPlaceholderBg = const Color(0xFFEAF6F4);
+      _sheetBg = Colors.white;
+      _dialogBg = Colors.white;
+      _bgGradient = const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ];
+    }
+  }
 
   late final AnimationController _animController;
 
@@ -107,6 +166,274 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
+  void _showThemeSheet() {
+    // Extra preset tiles shown right below Light/Dark/System — each one
+    // applies an accent color instead of a ThemeMode (since ThemeMode
+    // itself only has light/dark/system, no "blue"/"purple" etc).
+    //
+    // TO ADD A NEW COLOR IN FUTURE: just add one line here —
+    //   ('Teal', Color(0xFF00BFA5)),
+    // No other code needs to change; the tile is generated below.
+    const List<(String, Color)> presetAccentTiles = [
+      //('Blue', Color(0xFF2F80ED)),
+      // ('Purple', Color(0xFF8B5CF6)),
+      //('Indigo', Color(0xFF6366F1)),
+    ];
+
+    final options = <(IconData, String, ThemeMode)>[
+      (Icons.wb_sunny_outlined, "Light", ThemeMode.light),
+      (Icons.dark_mode_outlined, "Dark", ThemeMode.dark),
+      (Icons.desktop_windows_outlined, "System", ThemeMode.system),
+    ];
+
+    Get.bottomSheet(
+      Obx(() {
+        final current = ThemeController.to.themeMode.value;
+
+        return Container(
+          // Cap the sheet so it never grows past ~85% of the screen —
+          // with 4 mode tiles + Accent Color circles, unconstrained
+          // content was taller than the viewport and overflowed.
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          decoration: BoxDecoration(
+            color: _sheetBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
+            // Scrollable so content past the height cap can be reached
+            // by scrolling instead of overflowing off the bottom.
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: _onBgFaint,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      "App Theme",
+                      style: TextStyle(
+                        color: _onBg,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ...options.map((option) {
+                    final (icon, label, mode) = option;
+                    final bool isSelected = current == mode;
+
+                    return _PressScale(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        ThemeController.to.setThemeMode(mode);
+                        Get.back();
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? primary.withOpacity(0.18)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              icon,
+                              size: 20,
+                              color: isSelected ? primary : _onBgMuted,
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: isSelected ? primary : _onBg,
+                                fontSize: 15,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (isSelected)
+                              Icon(
+                                Icons.check_circle,
+                                color: primary,
+                                size: 20,
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+
+                  // Preset accent tiles (Blue, Purple, ...) — generated
+                  // from presetAccentTiles above, same row style as
+                  // Light/Dark/System. To add a new color, edit that
+                  // list only — nothing below needs to change.
+                  ...presetAccentTiles.map((preset) {
+                    final (label, color) = preset;
+                    final bool isSelected =
+                        ThemeController.to.accentColor.value.value ==
+                        color.value;
+
+                    return _PressScale(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        ThemeController.to.setAccentColor(color);
+                        Get.back();
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? color.withOpacity(0.18)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.water_drop_outlined,
+                              size: 20,
+                              color: color,
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: isSelected ? color : _onBg,
+                                fontSize: 15,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (isSelected)
+                              Icon(Icons.check_circle, color: color, size: 20),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+
+                  const SizedBox(height: 18),
+
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: [
+                        Text(
+                          "Accent Color",
+                          style: TextStyle(
+                            color: _onBg,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Wrap(
+                      spacing: 14,
+                      runSpacing: 12,
+                      children: ThemeController.accentOptions.map((option) {
+                        final bool isSelected =
+                            ThemeController.to.accentColor.value.value ==
+                            option.color.value;
+
+                        return _PressScale(
+                          borderRadius: BorderRadius.circular(100),
+                          onTap: () {
+                            ThemeController.to.setAccentColor(option.color);
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: option.color,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? _onBg
+                                        : Colors.transparent,
+                                    width: 2.5,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: isSelected
+                                    ? const Icon(
+                                        Icons.check,
+                                        color: Colors.white,
+                                        size: 18,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                option.label,
+                                style: TextStyle(
+                                  color: isSelected ? _onBg : _onBgMuted,
+                                  fontSize: 11,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+    );
+  }
+
   Future<void> _openRateUs() async {
     final Uri url = Uri.parse(_kPlayStoreUrl);
 
@@ -129,21 +456,21 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   @override
   Widget build(BuildContext context) {
+    _refreshThemeColors(context);
+
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF071E33), Color(0xFF0F4F56), Color(0xFF14766B)],
+            colors: _bgGradient,
           ),
         ),
         child: SafeArea(
           child: Obx(() {
             if (controller.isLoading.value) {
-              return const Center(
-                child: CircularProgressIndicator(color: primary),
-              );
+              return Center(child: CircularProgressIndicator(color: primary));
             }
 
             final user = controller.user.value;
@@ -157,7 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       controller.errorMessage.value.isEmpty
                           ? "Profile not loaded"
                           : controller.errorMessage.value,
-                      style: const TextStyle(color: Colors.white70),
+                      style: TextStyle(color: _onBgMuted),
                     ),
                     const SizedBox(height: 12),
                     ElevatedButton(
@@ -249,6 +576,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                 animation: MenuIconAnimation.shake,
               ),
 
+              // Theme (Light / Dark / System)
+              _menuTile(
+                Icons.dark_mode_outlined,
+                "Theme",
+                _showThemeSheet,
+                animation: MenuIconAnimation.rotate,
+              ),
+
               // Rate Us
               _menuTile(
                 Icons.star_border_rounded,
@@ -315,7 +650,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
             return RefreshIndicator(
               color: primary,
-              backgroundColor: const Color(0xFF173C4B),
+              backgroundColor: _dialogBg,
               strokeWidth: 2.5,
               displacement: 44,
               onRefresh: controller.refreshProfile,
@@ -338,12 +673,12 @@ class _ProfileScreenState extends State<ProfileScreen>
                             height: 42,
                             width: 42,
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(.12),
+                              color: _cardBg,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.arrow_back_ios_new,
-                              color: Colors.white,
+                              color: _onBg,
                               size: 18,
                             ),
                           ),
@@ -351,10 +686,10 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                         const Spacer(),
 
-                        const Text(
+                        Text(
                           "My Profile",
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _onBg,
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
                           ),
@@ -380,11 +715,18 @@ class _ProfileScreenState extends State<ProfileScreen>
                           vertical: 18,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(.12),
+                          color: _cardBg,
                           borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(.15),
-                          ),
+                          border: Border.all(color: _cardBorder),
+                          boxShadow: _isDark
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(.05),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
                         ),
                         child: Column(
                           children: [
@@ -415,49 +757,59 @@ class _ProfileScreenState extends State<ProfileScreen>
                                       height: 100,
                                       child: localPhoto != null
                                           ? Image.file(
-                                        localPhoto,
-                                        width: 100,
-                                        height: 100,
-                                        fit: BoxFit.cover,
-                                      )
+                                              localPhoto,
+                                              width: 100,
+                                              height: 100,
+                                              fit: BoxFit.cover,
+                                            )
                                           : photoUrl != null
                                           ? Image.network(
-                                        photoUrl,
-                                        width: 100,
-                                        height: 100,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stackTrace) {
-                                          return Container(
-                                            color: Colors.white,
-                                            child: const Icon(
-                                              Icons.person,
-                                              size: 50,
-                                              color: primary,
-                                            ),
-                                          );
-                                        },
-                                        loadingBuilder: (context, child, loadingProgress) {
-                                          if (loadingProgress == null) return child;
+                                              photoUrl,
+                                              width: 100,
+                                              height: 100,
+                                              fit: BoxFit.cover,
+                                              errorBuilder:
+                                                  (context, error, stackTrace) {
+                                                    return Container(
+                                                      color:
+                                                          _avatarPlaceholderBg,
+                                                      child: Icon(
+                                                        Icons.person,
+                                                        size: 50,
+                                                        color: primary,
+                                                      ),
+                                                    );
+                                                  },
+                                              loadingBuilder:
+                                                  (
+                                                    context,
+                                                    child,
+                                                    loadingProgress,
+                                                  ) {
+                                                    if (loadingProgress == null)
+                                                      return child;
 
-                                          return Container(
-                                            color: Colors.white,
-                                            child: const Center(
-                                              child: CircularProgressIndicator(
+                                                    return Container(
+                                                      color:
+                                                          _avatarPlaceholderBg,
+                                                      child: Center(
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                              color: primary,
+                                                              strokeWidth: 2,
+                                                            ),
+                                                      ),
+                                                    );
+                                                  },
+                                            )
+                                          : Container(
+                                              color: _avatarPlaceholderBg,
+                                              child: Icon(
+                                                Icons.person,
+                                                size: 50,
                                                 color: primary,
-                                                strokeWidth: 2,
                                               ),
                                             ),
-                                          );
-                                        },
-                                      )
-                                          : Container(
-                                        color: Colors.white,
-                                        child: const Icon(
-                                          Icons.person,
-                                          size: 50,
-                                          color: primary,
-                                        ),
-                                      ),
                                     ),
                                   ),
                                 ),
@@ -470,8 +822,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                             Text(
                               user.fullName,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: _onBg,
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -482,10 +834,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                             // Email
                             Text(
                               user.email,
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(.75),
-                                fontSize: 14,
-                              ),
+                              style: TextStyle(color: _onBgMuted, fontSize: 14),
                             ),
 
                             // Phone
@@ -494,7 +843,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                               Text(
                                 phone,
                                 style: TextStyle(
-                                  color: Colors.white.withOpacity(.6),
+                                  color: _onBgFaint,
                                   fontSize: 13,
                                 ),
                               ),
@@ -524,7 +873,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
-                                  children: const [
+                                  children: [
                                     Icon(
                                       Icons.person_outline,
                                       color: primary,
@@ -564,10 +913,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       menuItems.length + 1,
                       Text(
                         "Version 1.0.0",
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.4),
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: _onBgFaint, fontSize: 12),
                       ),
                     ),
 
@@ -590,11 +936,15 @@ class _ProfileScreenState extends State<ProfileScreen>
     IconData icon,
     String title,
     VoidCallback onTap, {
-    Color color = Colors.white,
+    Color? color, // null = use theme-default text color
     bool showArrow = true,
     Widget? iconOverride,
     MenuIconAnimation animation = MenuIconAnimation.scale,
   }) {
+    final bool useThemeDefault = color == null;
+    final Color textColor = color ?? _onBg;
+    final Color iconColor = useThemeDefault ? primary : color;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: _PressScale(
@@ -604,9 +954,18 @@ class _ProfileScreenState extends State<ProfileScreen>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(.08),
+            color: _tileBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(.08)),
+            border: Border.all(color: _cardBorder),
+            boxShadow: _isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
           ),
           child: Row(
             children: [
@@ -615,16 +974,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                 height: 46,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: color == Colors.white
-                      ? primary.withOpacity(.15)
-                      : color.withOpacity(.15),
+                  color: iconColor.withOpacity(.15),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child:
                     iconOverride ??
                     _AnimatedMenuIcon(
                       icon: icon,
-                      color: color == Colors.white ? primary : color,
+                      color: iconColor,
                       animation: animation,
                     ),
               ),
@@ -635,14 +992,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: color,
+                    color: textColor,
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
 
-              if (showArrow) _FlowingArrow(color: color.withOpacity(.6)),
+              if (showArrow) _FlowingArrow(color: textColor.withOpacity(.6)),
             ],
           ),
         ),
@@ -657,22 +1014,19 @@ class _ProfileScreenState extends State<ProfileScreen>
   void _showLogoutDialog() {
     Get.dialog(
       AlertDialog(
-        backgroundColor: const Color(0xFF173C4B),
+        backgroundColor: _dialogBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const _ShakeOnAppear(
-          child: Text("Logout", style: TextStyle(color: Colors.white)),
+        title: _ShakeOnAppear(
+          child: Text("Logout", style: TextStyle(color: _onBg)),
         ),
-        content: const Text(
+        content: Text(
           "Are you sure you want to logout?",
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: _onBgMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Get.back(),
-            child: const Text(
-              "Cancel",
-              style: TextStyle(color: Colors.white70),
-            ),
+            child: Text("Cancel", style: TextStyle(color: _onBgMuted)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
@@ -694,7 +1048,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   void _showDeleteAccountDialog() {
     Get.dialog(
       AlertDialog(
-        backgroundColor: const Color(0xFF173C4B),
+        backgroundColor: _dialogBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const _ShakeOnAppear(
           child: Text(
@@ -702,17 +1056,14 @@ class _ProfileScreenState extends State<ProfileScreen>
             style: TextStyle(color: Colors.redAccent),
           ),
         ),
-        content: const Text(
+        content: Text(
           "This action is permanent and cannot be undone. Are you sure?",
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: _onBgMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Get.back(),
-            child: const Text(
-              "Cancel",
-              style: TextStyle(color: Colors.white70),
-            ),
+            child: Text("Cancel", style: TextStyle(color: _onBgMuted)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),

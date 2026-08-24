@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../Api/order_api.dart';
 import '../Model/order_model.dart' hide CartItem;
 import '../Model/cart_model.dart';
+import 'notification_controller.dart';
 
 class OrderController extends GetxController {
   final OrderApi api = OrderApi();
@@ -97,6 +98,16 @@ class OrderController extends GetxController {
       final success = await api.cancelOrder(orderId);
       if (success) {
         await loadMyOrders();
+
+        // ⭐ NEW: order cancelled → push a notification so it shows up on
+        // the Notification screen (NotificationController is registered
+        // as `permanent: true` in main.dart, so Get.find always resolves).
+        Get.find<NotificationController>().addNotification(
+          title: "Order Cancelled",
+          subtitle: "Your order #$orderId has been cancelled.",
+          iconKey: "order_cancelled",
+        );
+
         return true;
       }
       errorMessage.value = "Could not cancel order. Check order status.";

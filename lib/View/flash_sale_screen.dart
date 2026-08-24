@@ -9,6 +9,8 @@ import '../controller/product_controller.dart';
 import '../Model/product_model.dart';
 import 'product_details_screen.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 /// ---------------------------------------------------------------------
 /// Pseudo-metric helpers
 /// ---------------------------------------------------------------------
@@ -80,6 +82,96 @@ const List<_ChipConfig> _kChips = [
   _ChipConfig("Top Rated", Icons.star_rounded, FlashSaleCategory.topRated),
 ];
 
+/// ---------------------------------------------------------------------
+/// Theme-aware colour bundle. Computed once per build from the ambient
+/// `Theme.of(context).brightness` so the screen follows light/dark mode
+/// instead of always forcing dark like before.
+///
+/// NOTE: the Flash Sale *banner* and its countdown boxes intentionally
+/// keep white text in both modes — that card sits on its own red/teal
+/// gradient, not on the page background, so it should stay legible
+/// regardless of theme. Only page-level surfaces (app bar, chips,
+/// product cards, empty/shimmer states) switch with the theme.
+/// ---------------------------------------------------------------------
+class _FlashSaleColors {
+  final bool isDark;
+  final Color text;
+  final Color textMuted;
+  final Color textFaint;
+  final Color textFainter;
+  final Color surface;
+  final Color surfaceBorder;
+  final Color iconButtonBg;
+  final Color iconButtonBorder;
+  final Color shimmerBase;
+  final Color disabledStart;
+  final Color disabledEnd;
+  final List<Color> bgGradient;
+
+  const _FlashSaleColors({
+    required this.isDark,
+    required this.text,
+    required this.textMuted,
+    required this.textFaint,
+    required this.textFainter,
+    required this.surface,
+    required this.surfaceBorder,
+    required this.iconButtonBg,
+    required this.iconButtonBorder,
+    required this.shimmerBase,
+    required this.disabledStart,
+    required this.disabledEnd,
+    required this.bgGradient,
+  });
+
+  factory _FlashSaleColors.of(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (isDark) {
+      return _FlashSaleColors(
+        isDark: true,
+        text: Colors.white,
+        textMuted: Colors.white.withValues(alpha: 0.6),
+        textFaint: Colors.white.withValues(alpha: 0.55),
+        textFainter: Colors.white.withValues(alpha: 0.4),
+        surface: Colors.white.withValues(alpha: 0.07),
+        surfaceBorder: Colors.white.withValues(alpha: 0.12),
+        iconButtonBg: Colors.white.withValues(alpha: 0.10),
+        iconButtonBorder: Colors.white.withValues(alpha: 0.14),
+        shimmerBase: Colors.white,
+        disabledStart: Colors.white24,
+        disabledEnd: Colors.white10,
+        bgGradient: const [
+          _FlashSaleProductScreenState.darkBg,
+          _FlashSaleProductScreenState.secondaryBg,
+          _FlashSaleProductScreenState.tertiaryBg,
+        ],
+      );
+    }
+
+    const lightText = Color(0xFF0B2530);
+    return _FlashSaleColors(
+      isDark: false,
+      text: lightText,
+      textMuted: lightText.withValues(alpha: 0.62),
+      textFaint: lightText.withValues(alpha: 0.5),
+      textFainter: lightText.withValues(alpha: 0.35),
+      surface: Colors.white.withValues(alpha: 0.75),
+      surfaceBorder: lightText.withValues(alpha: 0.10),
+      iconButtonBg: Colors.white.withValues(alpha: 0.65),
+      iconButtonBorder: lightText.withValues(alpha: 0.08),
+      shimmerBase: lightText,
+      disabledStart: const Color(0xFFD7E3E1),
+      disabledEnd: const Color(0xFFEAF3F1),
+      bgGradient: const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ],
+    );
+  }
+}
+
 class FlashSaleProductScreen extends StatefulWidget {
   const FlashSaleProductScreen({super.key});
 
@@ -90,10 +182,10 @@ class FlashSaleProductScreen extends StatefulWidget {
 class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
     with TickerProviderStateMixin {
   // ---------------------------------------------------------------------
-  // Palette
+  // Palette (theme-independent accent colours — same in light & dark)
   // ---------------------------------------------------------------------
 
-  static const Color primary = Color(0xFF18C4B8);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color primaryDark = Color(0xFF0E8F86);
   static const Color darkBg = Color(0xFF081C2C);
   static const Color secondaryBg = Color(0xFF0D3B3B);
@@ -102,11 +194,9 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   static const Color danger = Color(0xFFFF4D5E);
   static const Color dangerDark = Color(0xFFC7233A);
 
-  static const List<Color> backgroundGradient = [
-    darkBg,
-    secondaryBg,
-    tertiaryBg,
-  ];
+  /// Theme-aware colours for the current build. Set at the top of
+  /// `build()` and read by all the `_build*` helpers below.
+  late _FlashSaleColors _c;
 
   late final ProductController productController;
   late final FlashSaleController flashSaleController;
@@ -151,21 +241,12 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   // Responsive helpers
   // ---------------------------------------------------------------------
 
-  /// Max width a single card is allowed to grow to. The grid then figures
-  /// out on its own how many columns fit — same behaviour Amazon/Flipkart
-  /// use, so phones get 2 columns, tablets get 3-4, etc. automatically.
   double _maxCardExtent(double width) {
     if (width >= 1000) return 230;
     if (width >= 680) return 210;
-    return width / 2; // exactly 2 columns on phones, no half-cut card
+    return width / 2;
   }
 
-  /// Height reserved for each card. Calculated to comfortably fit the
-  /// tallest possible card: 132px image + card padding (14+16) + a
-  /// 2-line title (~33) + rating row (~20) + price row (~22) +
-  /// buy-now button (36), plus the gaps between each of those
-  /// (10+12+14). Free-delivery chip and stock progress bar have been
-  /// removed, so this is shorter than before.
   double _cardExtent(double width) {
     if (width >= 1000) return 330;
     if (width >= 680) return 340;
@@ -176,10 +257,6 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   // Category sorting/filtering
   // ---------------------------------------------------------------------
 
-  /// Sorts [products] according to the selected chip. Uses the pseudo
-  /// rating/review helpers since the model has no dedicated "trending",
-  /// "best seller", etc. fields. Swap these out for real fields
-  /// (e.g. product.createdAt, product.soldCount) if/when they exist.
   List<Data> _applyCategorySort(
       List<Data> products,
       FlashSaleCategory category,
@@ -188,14 +265,12 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
 
     switch (category) {
       case FlashSaleCategory.trending:
-      // Most-reviewed first.
         list.sort(
               (a, b) => pseudoReviewCount(b.id).compareTo(pseudoReviewCount(a.id)),
         );
         break;
 
       case FlashSaleCategory.bestSeller:
-      // Rating weighted by review volume.
         list.sort((a, b) {
           final scoreA = pseudoRating(a.id) * pseudoReviewCount(a.id);
           final scoreB = pseudoRating(b.id) * pseudoReviewCount(b.id);
@@ -204,7 +279,6 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
         break;
 
       case FlashSaleCategory.newArrivals:
-      // Highest id assumed to be most recently added.
         list.sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
         break;
 
@@ -218,67 +292,56 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: darkBg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: primary,
-          brightness: Brightness.dark,
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: darkBg,
-        body: Stack(
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: backgroundGradient,
+    _c = _FlashSaleColors.of(context);
+
+    return Scaffold(
+      backgroundColor: _c.bgGradient.first,
+      body: Stack(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: _c.bgGradient,
+              ),
+            ),
+            child: const SizedBox.expand(),
+          ),
+          _buildBackgroundOrbs(),
+          SafeArea(
+            child: Column(
+              children: [
+                _buildAppBar(),
+                Expanded(
+                  child: Obx(() {
+                    if (productController.isLoading.value) {
+                      return _buildShimmerGrid(context);
+                    }
+                    final products = productController.productList;
+
+                    if (products.isEmpty) {
+                      return _buildEmptyState();
+                    }
+
+                    final sorted = _applyCategorySort(
+                      products,
+                      selectedCategory.value,
+                    );
+
+                    return _buildContent(context, sorted);
+                  }),
                 ),
-              ),
-              child: SizedBox.expand(),
+              ],
             ),
-            _buildBackgroundOrbs(),
-            SafeArea(
-              child: Column(
-                children: [
-                  _buildAppBar(),
-                  Expanded(
-                    child: Obx(() {
-                      if (productController.isLoading.value) {
-                        return _buildShimmerGrid(context);
-                      }
-                      final products = productController.productList;
-
-                      if (products.isEmpty) {
-                        return _buildEmptyState();
-                      }
-
-                      // Reading selectedCategory.value here registers it
-                      // with this Obx, so tapping a chip rebuilds the grid.
-                      final sorted = _applyCategorySort(
-                        products,
-                        selectedCategory.value,
-                      );
-
-                      return _buildContent(context, sorted);
-                    }),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   // ---------------------------------------------------------------------
-  // Decorative background orbs (depth, glassmorphism backdrop)
+  // Decorative background orbs
   // ---------------------------------------------------------------------
 
   Widget _buildBackgroundOrbs() {
@@ -288,17 +351,17 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
           Positioned(
             top: -60,
             right: -40,
-            child: _blurOrb(180, primary.withValues(alpha: 0.25)),
+            child: _blurOrb(180, primary.withValues(alpha: _c.isDark ? 0.25 : 0.16)),
           ),
           Positioned(
             top: 220,
             left: -70,
-            child: _blurOrb(160, dangerDark.withValues(alpha: 0.18)),
+            child: _blurOrb(160, dangerDark.withValues(alpha: _c.isDark ? 0.18 : 0.10)),
           ),
           Positioned(
             bottom: -80,
             right: -60,
-            child: _blurOrb(220, tertiaryBg.withValues(alpha: 0.35)),
+            child: _blurOrb(220, tertiaryBg.withValues(alpha: _c.isDark ? 0.35 : 0.14)),
           ),
         ],
       ),
@@ -339,10 +402,10 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
               children: [
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       "Flash Sale",
                       style: TextStyle(
-                        color: Colors.white,
+                        color: _c.text,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.2,
@@ -366,7 +429,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                 Text(
                   "Deals refresh soon — grab them fast",
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: _c.textMuted,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -380,7 +443,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
             onTap: () {
               showSearch(
                 context: context,
-                delegate: FlashSaleSearchDelegate(productController),
+                delegate: FlashSaleSearchDelegate(productController, _c.isDark),
               );
             },
           ),
@@ -402,11 +465,11 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.10),
+              color: _c.iconButtonBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              border: Border.all(color: _c.iconButtonBorder),
             ),
-            child: Icon(icon, color: Colors.white, size: 18),
+            child: Icon(icon, color: _c.text, size: 18),
           ),
         ),
       ),
@@ -414,7 +477,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   }
 
   // ---------------------------------------------------------------------
-  // Content (banner + chips + grid) wrapped in a refreshable scroll view
+  // Content (banner + chips + grid)
   // ---------------------------------------------------------------------
 
   Widget _buildContent(BuildContext context, List<Data> products) {
@@ -424,7 +487,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
 
     return RefreshIndicator(
       color: primary,
-      backgroundColor: secondaryBg,
+      backgroundColor: _c.isDark ? secondaryBg : Colors.white,
       onRefresh: () async {
         await productController.fetchProducts();
       },
@@ -456,7 +519,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   }
 
   // ---------------------------------------------------------------------
-  // Flash Sale banner with live countdown
+  // Flash Sale banner with live countdown.
+  // Always white-on-gradient — independent of page theme.
   // ---------------------------------------------------------------------
 
   Widget _buildBanner() {
@@ -638,7 +702,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
   }
 
   // ---------------------------------------------------------------------
-  // Category chips row — tapping one re-sorts the product grid
+  // Category chips row
   // ---------------------------------------------------------------------
 
   Widget _buildCategoryChips() {
@@ -667,12 +731,10 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                 decoration: BoxDecoration(
                   color: isSelected
                       ? primary.withValues(alpha: 0.9)
-                      : Colors.white.withValues(alpha: 0.08),
+                      : _c.surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: isSelected
-                        ? Colors.transparent
-                        : Colors.white.withValues(alpha: 0.14),
+                    color: isSelected ? Colors.transparent : _c.surfaceBorder,
                   ),
                 ),
                 alignment: Alignment.center,
@@ -682,13 +744,13 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                     Icon(
                       chip.icon,
                       size: 15,
-                      color: isSelected ? Colors.white : Colors.white70,
+                      color: isSelected ? Colors.white : _c.textMuted,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       chip.label,
                       style: TextStyle(
-                        color: isSelected ? Colors.white : Colors.white70,
+                        color: isSelected ? Colors.white : _c.textMuted,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
@@ -734,12 +796,12 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
           filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.07),
+              color: _c.surface,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+              border: Border.all(color: _c.surfaceBorder),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
+                  color: Colors.black.withValues(alpha: _c.isDark ? 0.35 : 0.08),
                   blurRadius: 18,
                   offset: const Offset(0, 10),
                 ),
@@ -760,8 +822,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                           product.name ?? "",
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _c.text,
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
                             height: 1.25,
@@ -792,7 +854,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return Container(
-          color: Colors.white.withValues(alpha: 0.06),
+          color: _c.surface,
           alignment: Alignment.center,
           child: SizedBox(
             width: 22,
@@ -809,11 +871,11 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
         );
       },
       errorBuilder: (_, __, ___) => Container(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: _c.surface,
         alignment: Alignment.center,
-        child: const Icon(
+        child: Icon(
           Icons.image_not_supported_outlined,
-          color: Colors.white54,
+          color: _c.textFainter,
         ),
       ),
     );
@@ -907,6 +969,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                         width: 1,
                       ),
                     ),
+                    // Sits on a dark stamp background regardless of
+                    // page theme, so this text stays white.
                     child: const Text(
                       "OUT OF STOCK",
                       style: TextStyle(
@@ -939,6 +1003,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
           ),
         ],
       ),
+      // On its own red badge — stays white in both themes.
       child: Text(
         "-$discount% OFF",
         style: const TextStyle(
@@ -959,6 +1024,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
             color: const Color(0xFF2E7D32),
             borderRadius: BorderRadius.circular(6),
           ),
+          // On its own green badge — stays white in both themes.
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -981,7 +1047,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
             "($reviews)",
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: _c.textFaint,
               fontSize: 10.5,
               fontWeight: FontWeight.w500,
             ),
@@ -997,7 +1063,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
       children: [
         Text(
           "₹${formatIndianCurrency(price)}",
-          style: const TextStyle(
+          style: TextStyle(
             color: primary,
             fontWeight: FontWeight.w800,
             fontSize: 16,
@@ -1009,8 +1075,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
             child: Text(
               "₹${formatIndianCurrency(oldPrice)}",
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white54,
+              style: TextStyle(
+                color: _c.textFainter,
                 fontSize: 11,
                 decoration: TextDecoration.lineThrough,
               ),
@@ -1031,8 +1097,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
           borderRadius: BorderRadius.circular(12),
           gradient: LinearGradient(
             colors: isOutOfStock
-                ? [Colors.white24, Colors.white10]
-                : const [primary, primaryDark],
+                ? [_c.disabledStart, _c.disabledEnd]
+                : [primary, primaryDark],
           ),
           boxShadow: isOutOfStock
               ? []
@@ -1063,14 +1129,14 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                 children: [
                   Icon(
                     isOutOfStock ? Icons.block_rounded : Icons.flash_on_rounded,
-                    color: Colors.white,
+                    color: isOutOfStock ? _c.textFaint : Colors.white,
                     size: 15,
                   ),
                   const SizedBox(width: 5),
                   Text(
                     isOutOfStock ? "Unavailable" : "Buy Now",
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: isOutOfStock ? _c.textFaint : Colors.white,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -1099,20 +1165,20 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.06),
+                color: _c.surface,
               ),
               child: Icon(
                 Icons.local_fire_department_outlined,
                 size: 44,
-                color: Colors.white.withValues(alpha: 0.5),
+                color: _c.textFaint,
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               "No Flash Sale Products Found",
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white,
+                color: _c.text,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -1122,7 +1188,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
               "Check back soon — new deals drop regularly.",
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: _c.textFaint,
                 fontSize: 12.5,
               ),
             ),
@@ -1131,7 +1197,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
               onPressed: () => productController.fetchProducts(),
               style: OutlinedButton.styleFrom(
                 foregroundColor: primary,
-                side: const BorderSide(color: primary),
+                side: BorderSide(color: primary),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -1180,9 +1246,9 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
 
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: opacity + 0.04),
+            color: _c.shimmerBase.withValues(alpha: opacity + 0.04),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            border: Border.all(color: _c.surfaceBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1190,7 +1256,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
               Container(
                 height: 132,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: opacity),
+                  color: _c.shimmerBase.withValues(alpha: opacity),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(22),
                   ),
@@ -1204,26 +1270,26 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                     Container(
                       height: 12,
                       width: double.infinity,
-                      color: Colors.white.withValues(alpha: opacity),
+                      color: _c.shimmerBase.withValues(alpha: opacity),
                     ),
                     const SizedBox(height: 8),
                     Container(
                       height: 12,
                       width: 100,
-                      color: Colors.white.withValues(alpha: opacity),
+                      color: _c.shimmerBase.withValues(alpha: opacity),
                     ),
                     const SizedBox(height: 12),
                     Container(
                       height: 14,
                       width: 70,
-                      color: Colors.white.withValues(alpha: opacity),
+                      color: _c.shimmerBase.withValues(alpha: opacity),
                     ),
                     const SizedBox(height: 14),
                     Container(
                       height: 30,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: opacity),
+                        color: _c.shimmerBase.withValues(alpha: opacity),
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -1240,68 +1306,77 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
 
 class FlashSaleSearchDelegate extends SearchDelegate {
   final ProductController controller;
+  final bool isDark;
 
-  static const Color _primary = _FlashSaleProductScreenState.primary;
+  static  Color _primary = _FlashSaleProductScreenState.primary;
   static const Color _darkBg = _FlashSaleProductScreenState.darkBg;
   static const Color _secondaryBg = _FlashSaleProductScreenState.secondaryBg;
   static const Color _tertiaryBg = _FlashSaleProductScreenState.tertiaryBg;
 
-  FlashSaleSearchDelegate(this.controller);
+  static const Color _lightBg = Color(0xFFEFFBF9);
+  static const Color _lightSecondaryBg = Color(0xFFE3F5F2);
+  static const Color _lightTertiaryBg = Color(0xFFD7EFEA);
+  static const Color _lightText = Color(0xFF0B2530);
 
-  /// Overrides the default (light) search page theme so the app bar,
-  /// input text, hint, and icons all match the Flash Sale screen's dark
-  /// palette instead of Flutter's stock white search UI.
+  FlashSaleSearchDelegate(this.controller, this.isDark);
+
+  /// Overrides the default search page theme so the app bar, input text,
+  /// hint, and icons match whichever mode the Flash Sale screen was in
+  /// (`isDark`) instead of Flutter's stock white search UI or a
+  /// hardcoded dark palette.
   ///
   /// NOTE: `appBarTheme(BuildContext)` is the OLD SearchDelegate hook and
-  /// is ignored by current Flutter SDKs — that's why the search page was
-  /// still showing up light/white. `theme(BuildContext)` is the one that
-  /// actually drives the page now, so the override lives there instead.
+  /// is ignored by current Flutter SDKs. `theme(BuildContext)` is the one
+  /// that actually drives the page now, so the override lives there.
   ThemeData _searchTheme(BuildContext context) {
     final base = Theme.of(context);
+    final bg = isDark ? _darkBg : _lightBg;
+    final barBg = isDark ? _secondaryBg : Colors.white;
+    final fg = isDark ? Colors.white : _lightText;
 
     return base.copyWith(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: _darkBg,
-      canvasColor: _darkBg,
-      cardColor: _darkBg,
-      dialogBackgroundColor: _darkBg,
+      brightness: isDark ? Brightness.dark : Brightness.light,
+      scaffoldBackgroundColor: bg,
+      canvasColor: bg,
+      cardColor: bg,
+      dialogBackgroundColor: bg,
       appBarTheme: base.appBarTheme.copyWith(
-        backgroundColor: _secondaryBg,
-        foregroundColor: Colors.white,
+        backgroundColor: barBg,
+        foregroundColor: fg,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actionsIconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: const TextStyle(color: Colors.white, fontSize: 17),
+        iconTheme: IconThemeData(color: fg),
+        actionsIconTheme: IconThemeData(color: fg),
+        titleTextStyle: TextStyle(color: fg, fontSize: 17),
       ),
-      iconTheme: const IconThemeData(color: Colors.white),
-      primaryIconTheme: const IconThemeData(color: Colors.white),
-      textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: Colors.white,
+      iconTheme: IconThemeData(color: fg),
+      primaryIconTheme: IconThemeData(color: fg),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: fg,
         selectionHandleColor: _primary,
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: InputBorder.none,
         filled: false,
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+        hintStyle: TextStyle(color: fg.withValues(alpha: 0.5)),
       ),
       textTheme: base.textTheme.apply(
-        bodyColor: Colors.white,
-        displayColor: Colors.white,
+        bodyColor: fg,
+        displayColor: fg,
       ),
       colorScheme: base.colorScheme.copyWith(
-        brightness: Brightness.dark,
+        brightness: isDark ? Brightness.dark : Brightness.light,
         primary: _primary,
-        surface: _darkBg,
+        surface: bg,
         surfaceTint: Colors.transparent,
-        onSurface: Colors.white,
+        onSurface: fg,
       ),
     );
   }
 
   // Newer Flutter SDKs call `theme()`; older ones call `appBarTheme()`.
-  // Overriding both keeps the dark styling working either way.
+  // Overriding both keeps the theming working either way.
   @override
   ThemeData theme(BuildContext context) => _searchTheme(context);
 
@@ -1310,10 +1385,11 @@ class FlashSaleSearchDelegate extends SearchDelegate {
 
   @override
   List<Widget>? buildActions(BuildContext context) {
+    final fg = isDark ? Colors.white : _lightText;
     return [
       if (query.isNotEmpty)
         IconButton(
-          icon: const Icon(Icons.clear, color: Colors.white),
+          icon: Icon(Icons.clear, color: fg),
           onPressed: () {
             query = "";
           },
@@ -1323,8 +1399,9 @@ class FlashSaleSearchDelegate extends SearchDelegate {
 
   @override
   Widget? buildLeading(BuildContext context) {
+    final fg = isDark ? Colors.white : _lightText;
     return IconButton(
-      icon: const Icon(Icons.arrow_back, color: Colors.white),
+      icon: Icon(Icons.arrow_back, color: fg),
       onPressed: () => close(context, null),
     );
   }
@@ -1342,10 +1419,6 @@ class FlashSaleSearchDelegate extends SearchDelegate {
   Widget _buildList() {
     final trimmedQuery = query.trim();
 
-    // Empty search box used to match every product (name.contains("") is
-    // always true), dumping the whole catalog before the user typed
-    // anything. Show a "start typing" prompt instead until there's a
-    // real query.
     final products = trimmedQuery.isEmpty
         ? <Data>[]
         : controller.productList.where((item) {
@@ -1353,12 +1426,23 @@ class FlashSaleSearchDelegate extends SearchDelegate {
       return name.contains(trimmedQuery.toLowerCase());
     }).toList();
 
+    final fg = isDark ? Colors.white : _lightText;
+    final gradient = isDark
+        ? const [_darkBg, _secondaryBg, _tertiaryBg]
+        : const [_lightBg, _lightSecondaryBg, _lightTertiaryBg];
+    final cardSurface = isDark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.white.withValues(alpha: 0.85);
+    final cardBorder = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : _lightText.withValues(alpha: 0.10);
+
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [_darkBg, _secondaryBg, _tertiaryBg],
+          colors: gradient,
         ),
       ),
       child: trimmedQuery.isEmpty
@@ -1369,12 +1453,12 @@ class FlashSaleSearchDelegate extends SearchDelegate {
             Icon(
               Icons.search_rounded,
               size: 40,
-              color: Colors.white.withValues(alpha: 0.35),
+              color: fg.withValues(alpha: 0.35),
             ),
             const SizedBox(height: 10),
             Text(
               "Search for products",
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+              style: TextStyle(color: fg.withValues(alpha: 0.6)),
             ),
           ],
         ),
@@ -1383,7 +1467,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
           ? Center(
         child: Text(
           "No Product Found",
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+          style: TextStyle(color: fg.withValues(alpha: 0.6)),
         ),
       )
           : ListView.separated(
@@ -1398,7 +1482,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
               child: Material(
-                color: Colors.white.withValues(alpha: 0.07),
+                color: cardSurface,
                 child: InkWell(
                   onTap: () {
                     final id = product.id;
@@ -1412,9 +1496,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
+                      border: Border.all(color: cardBorder),
                     ),
                     padding: const EdgeInsets.all(10),
                     child: Row(
@@ -1429,11 +1511,11 @@ class FlashSaleSearchDelegate extends SearchDelegate {
                             errorBuilder: (_, __, ___) => Container(
                               width: 54,
                               height: 54,
-                              color: Colors.white.withValues(alpha: 0.06),
+                              color: cardSurface,
                               alignment: Alignment.center,
-                              child: const Icon(
+                              child: Icon(
                                 Icons.image_not_supported_outlined,
-                                color: Colors.white54,
+                                color: fg.withValues(alpha: 0.4),
                                 size: 18,
                               ),
                             ),
@@ -1448,8 +1530,8 @@ class FlashSaleSearchDelegate extends SearchDelegate {
                                 product.name ?? "",
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: fg,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   height: 1.25,
@@ -1458,7 +1540,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
                               const SizedBox(height: 6),
                               Text(
                                 "₹${formatIndianCurrency(product.discountPrice ?? 0)}",
-                                style: const TextStyle(
+                                style:  TextStyle(
                                   color: _primary,
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w800,
@@ -1469,7 +1551,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
                         ),
                         Icon(
                           Icons.chevron_right_rounded,
-                          color: Colors.white.withValues(alpha: 0.4),
+                          color: fg.withValues(alpha: 0.4),
                         ),
                       ],
                     ),

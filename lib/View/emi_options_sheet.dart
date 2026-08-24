@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
 
-// Theme colors — match existing eMart design system
-const Color kPrimary = Color(0xFF19C5B8);
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
+// ============================================================
+// THEME COLORS
+// ============================================================
+
+Color get kPrimary => ThemeController.to.accentColor.value;
 const Color kDarkBg = Color(0xFF081C2D);
 const Color kSecondaryBg = Color(0xFF0F4C5C);
 
+// ============================================================
+// EMI PLAN
+// ============================================================
+
 class EmiPlan {
-  final String duration; // e.g. "3 months"
+  final String duration;
   final double interestRate;
   final double emiAmount;
   final bool noCost;
 
-  EmiPlan({
+  const EmiPlan({
     required this.duration,
     required this.interestRate,
     required this.emiAmount,
@@ -19,13 +28,17 @@ class EmiPlan {
   });
 }
 
+// ============================================================
+// EMI BANK
+// ============================================================
+
 class EmiBank {
   final String name;
-  final String logoAsset; // asset path or network icon url
-  final double? processingFee; // null = no processing fee
+  final String logoAsset;
+  final double? processingFee;
   final List<EmiPlan> plans;
 
-  EmiBank({
+  const EmiBank({
     required this.name,
     required this.logoAsset,
     this.processingFee,
@@ -33,97 +46,271 @@ class EmiBank {
   });
 }
 
-/// Returned to the caller when the user taps "Confirm Plan", so the
-/// payment/checkout flow can actually apply the chosen EMI instead of
-/// this sheet being purely informational.
+// ============================================================
+// EMI SELECTION
+// ============================================================
+
 class EmiSelection {
   final EmiBank bank;
   final EmiPlan plan;
 
-  EmiSelection({required this.bank, required this.plan});
+  const EmiSelection({
+    required this.bank,
+    required this.plan,
+  });
 }
+
+// ============================================================
+// EMI OPTIONS SHEET
+// ============================================================
 
 class EmiOptionsSheet extends StatefulWidget {
   final double productPrice;
   final List<EmiBank> banks;
 
+  /// false = show all EMI plans
+  /// true  = initially show only No Cost EMI
+  final bool noCostOnly;
+
   const EmiOptionsSheet({
     super.key,
     required this.productPrice,
     required this.banks,
+    this.noCostOnly = false,
   });
 
-  /// Returns the user's selected [EmiSelection], or null if they closed
-  /// the sheet without confirming a plan.
+  // ============================================================
+  // SHOW EMI SHEET
+  // ============================================================
+
   static Future<EmiSelection?> show(
       BuildContext context, {
         required double productPrice,
         required List<EmiBank> banks,
+        bool noCostOnly = false,
       }) {
     return showModalBottomSheet<EmiSelection>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => EmiOptionsSheet(productPrice: productPrice, banks: banks),
+      barrierColor: Colors.black.withOpacity(.55),
+      builder: (_) {
+        return EmiOptionsSheet(
+          productPrice: productPrice,
+          banks: banks,
+          noCostOnly: noCostOnly,
+        );
+      },
     );
   }
 
   @override
-  State<EmiOptionsSheet> createState() => _EmiOptionsSheetState();
+  State<EmiOptionsSheet> createState() =>
+      _EmiOptionsSheetState();
 }
 
-class _EmiOptionsSheetState extends State<EmiOptionsSheet> {
-  bool _noCostOnly = false;
+// ============================================================
+// STATE
+// ============================================================
 
-  // Which bank card is expanded — index into _filteredBanks.
+class _EmiOptionsSheetState
+    extends State<EmiOptionsSheet> {
+  late bool _noCostOnly;
+
   int? _expandedIndex;
 
-  // Currently chosen plan, so the user can actually confirm an EMI
-  // option instead of just browsing them.
   EmiBank? _selectedBank;
   EmiPlan? _selectedPlan;
 
-  List<EmiBank> get _filteredBanks {
-    if (!_noCostOnly) return widget.banks;
-    return widget.banks.where((b) => b.plans.any((p) => p.noCost)).toList();
+  // ============================================================
+  // INIT
+  // ============================================================
+
+  @override
+  void initState() {
+    super.initState();
+
+    _noCostOnly = widget.noCostOnly;
   }
 
-  void _selectPlan(EmiBank bank, EmiPlan plan) {
+  // ============================================================
+  // THEME
+  // ============================================================
+
+  bool get _isDark =>
+      Theme.of(context).brightness ==
+          Brightness.dark;
+
+  Color get _sheetBg =>
+      _isDark ? kDarkBg : Colors.white;
+
+  Color get _primaryText =>
+      _isDark
+          ? Colors.white
+          : const Color(0xFF102A30);
+
+  Color get _secondaryText =>
+      _isDark
+          ? Colors.white.withOpacity(.72)
+          : const Color(0xFF557176);
+
+  Color get _mutedText =>
+      _isDark
+          ? Colors.white.withOpacity(.52)
+          : const Color(0xFF718C90);
+
+  Color get _faintText =>
+      _isDark
+          ? Colors.white.withOpacity(.30)
+          : const Color(0xFF9AAFB2);
+
+  Color get _dividerColor =>
+      _isDark
+          ? Colors.white.withOpacity(.10)
+          : const Color(0xFFE1ECEA);
+
+  Color get _cardBg =>
+      _isDark
+          ? Colors.white.withOpacity(.055)
+          : const Color(0xFFF6FAF9);
+
+  Color get _cardBorder =>
+      _isDark
+          ? Colors.white.withOpacity(.07)
+          : const Color(0xFFDCEAE8);
+
+  // ============================================================
+  // FILTER BANKS
+  // ============================================================
+
+  List<EmiBank> get _filteredBanks {
+    if (!_noCostOnly) {
+      return widget.banks;
+    }
+
+    return widget.banks
+        .where(
+          (bank) => bank.plans.any(
+            (plan) => plan.noCost,
+      ),
+    )
+        .map(
+          (bank) {
+        final noCostPlans = bank.plans
+            .where(
+              (plan) => plan.noCost,
+        )
+            .toList();
+
+        return EmiBank(
+          name: bank.name,
+          logoAsset: bank.logoAsset,
+          processingFee: bank.processingFee,
+          plans: noCostPlans,
+        );
+      },
+    )
+        .toList();
+  }
+
+  // ============================================================
+  // SELECT PLAN
+  // ============================================================
+
+  void _selectPlan(
+      EmiBank bank,
+      EmiPlan plan,
+      ) {
     setState(() {
-      final alreadySelected = _selectedBank == bank && _selectedPlan == plan;
-      _selectedBank = alreadySelected ? null : bank;
-      _selectedPlan = alreadySelected ? null : plan;
+      final samePlan =
+          _selectedBank?.name == bank.name &&
+              _selectedPlan?.duration == plan.duration &&
+              _selectedPlan?.emiAmount == plan.emiAmount &&
+              _selectedPlan?.interestRate ==
+                  plan.interestRate &&
+              _selectedPlan?.noCost == plan.noCost;
+
+      if (samePlan) {
+        _selectedBank = null;
+        _selectedPlan = null;
+      } else {
+        _selectedBank = bank;
+        _selectedPlan = plan;
+      }
     });
   }
 
+  // ============================================================
+  // CONFIRM
+  // ============================================================
+
   void _confirm() {
-    if (_selectedBank == null || _selectedPlan == null) return;
-    Navigator.pop(
-      context,
-      EmiSelection(bank: _selectedBank!, plan: _selectedPlan!),
+    final bank = _selectedBank;
+    final plan = _selectedPlan;
+
+    if (bank == null || plan == null) {
+      return;
+    }
+
+    Navigator.of(context).pop(
+      EmiSelection(
+        bank: bank,
+        plan: plan,
+      ),
     );
   }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      minChildSize: 0.4,
-      maxChildSize: 0.92,
+      initialChildSize: .76,
+      minChildSize: .42,
+      maxChildSize: .94,
       expand: false,
-      builder: (context, scrollController) {
+      builder: (
+          context,
+          scrollController,
+          ) {
         return Container(
-          decoration: const BoxDecoration(
-            color: kDarkBg,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          decoration: BoxDecoration(
+            color: _sheetBg,
+            borderRadius:
+            const BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(.25),
+                blurRadius: 25,
+                offset: const Offset(0, -5),
+              ),
+            ],
           ),
           child: Column(
             children: [
+              _buildDragHandle(),
+
               _buildHeader(),
+
               _buildNoCostToggle(),
-              const Divider(color: Colors.white12, height: 1),
-              Expanded(child: _buildBankList(scrollController)),
-              if (_selectedPlan != null) _buildConfirmBar(),
+
+              Divider(
+                height: 1,
+                color: _dividerColor,
+              ),
+
+              Expanded(
+                child: _buildBankList(
+                  scrollController,
+                ),
+              ),
+
+              if (_selectedPlan != null)
+                _buildConfirmBar(),
             ],
           ),
         );
@@ -131,274 +318,766 @@ class _EmiOptionsSheetState extends State<EmiOptionsSheet> {
     );
   }
 
+  // ============================================================
+  // DRAG HANDLE
+  // ============================================================
+
+  Widget _buildDragHandle() {
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: 10,
+        bottom: 2,
+      ),
+      child: Container(
+        width: 42,
+        height: 4,
+        decoration: BoxDecoration(
+          color: _faintText,
+          borderRadius:
+          BorderRadius.circular(10),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // HEADER
+  // ============================================================
+
   Widget _buildHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+      padding: const EdgeInsets.fromLTRB(
+        20,
+        12,
+        12,
+        8,
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text(
-            'EMI Options',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
+          Container(
+            width: 39,
+            height: 39,
+            decoration: BoxDecoration(
+              color: kPrimary.withOpacity(.12),
+              borderRadius:
+              BorderRadius.circular(11),
+            ),
+            child: Icon(
+              Icons.credit_card_rounded,
+              color: kPrimary,
+              size: 21,
             ),
           ),
+
+          const SizedBox(width: 11),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+              CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _noCostOnly
+                      ? 'No Cost EMI'
+                      : 'EMI Options',
+                  style: TextStyle(
+                    color: _primaryText,
+                    fontSize: 18,
+                    fontWeight:
+                    FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(height: 3),
+
+                Text(
+                  'Product price ₹${widget.productPrice.toStringAsFixed(0)}',
+                  style: TextStyle(
+                    color: _mutedText,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           IconButton(
-            icon: const Icon(Icons.close, color: Colors.white70),
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              Navigator.of(context).pop();
+            },
+            icon: Icon(
+              Icons.close_rounded,
+              color: _secondaryText,
+              size: 23,
+            ),
           ),
         ],
       ),
     );
   }
+
+  // ============================================================
+  // NO COST EMI TOGGLE
+  // ============================================================
 
   Widget _buildNoCostToggle() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Text(
-            "View only 'No Cost EMI' options",
-            style: TextStyle(color: Colors.white70, fontSize: 13.5),
+      padding: const EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        12,
+      ),
+      child: Container(
+        padding:
+        const EdgeInsets.symmetric(
+          horizontal: 13,
+          vertical: 8,
+        ),
+        decoration: BoxDecoration(
+          color: _cardBg,
+          borderRadius:
+          BorderRadius.circular(13),
+          border: Border.all(
+            color: _cardBorder,
           ),
-          Switch(
-            value: _noCostOnly,
-            activeColor: kPrimary,
-            onChanged: (v) {
-              setState(() {
-                _noCostOnly = v;
-                _expandedIndex = null;
-                if (_selectedBank != null &&
-                    !_filteredBanks.contains(_selectedBank)) {
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 31,
+              height: 31,
+              decoration: BoxDecoration(
+                color:
+                kPrimary.withOpacity(.12),
+                borderRadius:
+                BorderRadius.circular(9),
+              ),
+              child: Icon(
+                Icons.percent_rounded,
+                color: kPrimary,
+                size: 17,
+              ),
+            ),
+
+            const SizedBox(width: 10),
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment:
+                CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No Cost EMI',
+                    style: TextStyle(
+                      color: _primaryText,
+                      fontSize: 13,
+                      fontWeight:
+                      FontWeight.w600,
+                    ),
+                  ),
+
+                  const SizedBox(height: 2),
+
+                  Text(
+                    'Show only zero-interest plans',
+                    style: TextStyle(
+                      color: _mutedText,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            Switch.adaptive(
+              value: _noCostOnly,
+              activeColor: kPrimary,
+              activeTrackColor:
+              kPrimary.withOpacity(.30),
+              onChanged: (value) {
+                setState(() {
+                  _noCostOnly = value;
+
+                  _expandedIndex = null;
+
+                  // Clear selection because
+                  // available plans changed.
                   _selectedBank = null;
                   _selectedPlan = null;
-                }
-              });
-            },
-          ),
-        ],
+                });
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildBankList(ScrollController controller) {
+  // ============================================================
+  // BANK LIST
+  // ============================================================
+
+  Widget _buildBankList(
+      ScrollController controller,
+      ) {
     final banks = _filteredBanks;
+
     if (banks.isEmpty) {
-      return const Center(
-        child: Text(
-          'No EMI options available',
-          style: TextStyle(color: Colors.white54),
-        ),
-      );
+      return _buildEmptyState();
     }
+
     return ListView.separated(
       controller: controller,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      physics:
+      const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        20,
+      ),
       itemCount: banks.length,
-      separatorBuilder: (_, __) =>
-      const Divider(color: Colors.white12, height: 1),
-      itemBuilder: (context, index) {
+      separatorBuilder: (_, __) {
+        return Divider(
+          height: 1,
+          color: _dividerColor,
+        );
+      },
+      itemBuilder: (
+          context,
+          index,
+          ) {
         final bank = banks[index];
-        final isExpanded = _expandedIndex == index;
+
+        final expanded =
+            _expandedIndex == index;
+
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment:
+          CrossAxisAlignment.start,
           children: [
             InkWell(
-              onTap: () =>
-                  setState(() => _expandedIndex = isExpanded ? null : index),
+              borderRadius:
+              BorderRadius.circular(12),
+              onTap: () {
+                setState(() {
+                  _expandedIndex =
+                  expanded
+                      ? null
+                      : index;
+                });
+              },
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding:
+                const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 12,
+                ),
                 child: Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: bank.logoAsset.isNotEmpty
-                          ? Image.asset(
-                        bank.logoAsset,
-                        width: 36,
-                        height: 36,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _bankFallbackIcon(),
-                      )
-                          : _bankFallbackIcon(),
-                    ),
+                    _buildBankLogo(bank),
+
                     const SizedBox(width: 12),
+
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
                         children: [
                           Text(
                             bank.name,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            overflow:
+                            TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _primaryText,
                               fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
+                              fontWeight:
+                              FontWeight.w600,
                             ),
                           ),
-                          if (bank.processingFee != null)
+
+                          if (bank.processingFee !=
+                              null)
                             Padding(
-                              padding: const EdgeInsets.only(top: 2),
+                              padding:
+                              const EdgeInsets.only(
+                                top: 3,
+                              ),
                               child: Text(
-                                'Processing Fee of ₹${bank.processingFee!.toStringAsFixed(0)} by Bank',
+                                'Processing Fee ₹${bank.processingFee!.toStringAsFixed(0)}',
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFE05A5A),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                                overflow:
+                                TextOverflow.ellipsis,
+                                style:
+                                const TextStyle(
+                                  color:
+                                  Color(0xFFE05A5A),
+                                  fontSize: 11,
+                                  fontWeight:
+                                  FontWeight.w500,
                                 ),
                               ),
                             ),
                         ],
                       ),
                     ),
-                    Icon(
-                      isExpanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      color: Colors.white54,
+
+                    const SizedBox(width: 8),
+
+                    AnimatedRotation(
+                      turns:
+                      expanded ? .5 : 0,
+                      duration:
+                      const Duration(
+                        milliseconds: 220,
+                      ),
+                      child: Icon(
+                        Icons
+                            .keyboard_arrow_down_rounded,
+                        color: _mutedText,
+                        size: 23,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (isExpanded) _buildPlanList(bank),
+
+            AnimatedCrossFade(
+              firstChild:
+              const SizedBox.shrink(),
+              secondChild:
+              _buildPlanList(bank),
+              crossFadeState: expanded
+                  ? CrossFadeState
+                  .showSecond
+                  : CrossFadeState
+                  .showFirst,
+              duration:
+              const Duration(
+                milliseconds: 220,
+              ),
+            ),
           ],
         );
       },
     );
   }
 
+  // ============================================================
+  // BANK LOGO
+  // ============================================================
+
+  Widget _buildBankLogo(
+      EmiBank bank,
+      ) {
+    final logo =
+    bank.logoAsset.trim();
+
+    if (logo.isEmpty) {
+      return _bankFallbackIcon();
+    }
+
+    final isNetwork =
+        logo.startsWith('http://') ||
+            logo.startsWith('https://');
+
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: _isDark
+            ? Colors.white.withOpacity(.08)
+            : Colors.white,
+        borderRadius:
+        BorderRadius.circular(9),
+        border: Border.all(
+          color: _cardBorder,
+        ),
+      ),
+      clipBehavior:
+      Clip.antiAlias,
+      child: isNetwork
+          ? Image.network(
+        logo,
+        fit: BoxFit.contain,
+        errorBuilder: (
+            context,
+            error,
+            stackTrace,
+            ) {
+          return _bankFallbackIcon();
+        },
+      )
+          : Image.asset(
+        logo,
+        fit: BoxFit.contain,
+        errorBuilder: (
+            context,
+            error,
+            stackTrace,
+            ) {
+          return _bankFallbackIcon();
+        },
+      ),
+    );
+  }
+
+  // ============================================================
+  // FALLBACK BANK ICON
+  // ============================================================
+
   Widget _bankFallbackIcon() {
     return Container(
-      width: 36,
-      height: 36,
-      color: kSecondaryBg,
-      child: const Icon(
-        Icons.account_balance,
-        color: Colors.white54,
-        size: 18,
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: _isDark
+            ? kSecondaryBg
+            : const Color(0xFFEAF5F3),
+        borderRadius:
+        BorderRadius.circular(9),
+      ),
+      child: Icon(
+        Icons.account_balance_rounded,
+        color: _isDark
+            ? Colors.white54
+            : const Color(0xFF5C777A),
+        size: 20,
       ),
     );
   }
 
-  Widget _buildPlanList(EmiBank bank) {
+  // ============================================================
+  // PLAN LIST
+  // ============================================================
+
+  Widget _buildPlanList(
+      EmiBank bank,
+      ) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(
+        left: 4,
+        right: 4,
+        bottom: 13,
+      ),
+      padding:
+      const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: kSecondaryBg.withOpacity(0.4),
-        borderRadius: BorderRadius.circular(10),
+        color: _cardBg,
+        borderRadius:
+        BorderRadius.circular(13),
+        border: Border.all(
+          color: _cardBorder,
+        ),
       ),
       child: Column(
-        children: bank.plans.map((plan) {
-          final isSelected = _selectedBank == bank && _selectedPlan == plan;
-          return InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => _selectPlan(bank, plan),
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                color: isSelected ? kPrimary.withOpacity(0.12) : null,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isSelected ? kPrimary : Colors.transparent,
-                  width: 1.2,
+        children: bank.plans.map(
+              (plan) {
+            final selected =
+                _selectedBank?.name ==
+                    bank.name &&
+                    _selectedPlan?.duration ==
+                        plan.duration &&
+                    _selectedPlan?.emiAmount ==
+                        plan.emiAmount &&
+                    _selectedPlan?.interestRate ==
+                        plan.interestRate &&
+                    _selectedPlan?.noCost ==
+                        plan.noCost;
+
+            return InkWell(
+              borderRadius:
+              BorderRadius.circular(10),
+              onTap: () {
+                _selectPlan(
+                  bank,
+                  plan,
+                );
+              },
+              child: AnimatedContainer(
+                duration:
+                const Duration(
+                  milliseconds: 180,
                 ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        isSelected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        color: isSelected ? kPrimary : Colors.white38,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${plan.duration} · ${plan.interestRate.toStringAsFixed(1)}% p.a.',
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
+                margin:
+                const EdgeInsets.symmetric(
+                  vertical: 3,
+                ),
+                padding:
+                const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? kPrimary
+                      .withOpacity(.12)
+                      : Colors.transparent,
+                  borderRadius:
+                  BorderRadius.circular(10),
+                  border: Border.all(
+                    color: selected
+                        ? kPrimary
+                        : Colors.transparent,
+                    width: 1.2,
                   ),
-                  Row(
-                    children: [
-                      if (plan.noCost)
-                        Container(
-                          margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: kPrimary.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'No Cost',
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? Icons
+                          .radio_button_checked_rounded
+                          : Icons
+                          .radio_button_unchecked_rounded,
+                      color: selected
+                          ? kPrimary
+                          : _faintText,
+                      size: 19,
+                    ),
+
+                    const SizedBox(width: 9),
+
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            plan.duration,
                             style: TextStyle(
-                              color: kPrimary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
+                              color:
+                              _primaryText,
+                              fontSize: 13,
+                              fontWeight:
+                              FontWeight.w600,
                             ),
                           ),
+
+                          const SizedBox(
+                            height: 3,
+                          ),
+
+                          Text(
+                            plan.noCost
+                                ? 'No interest'
+                                : '${plan.interestRate.toStringAsFixed(1)}% p.a.',
+                            style: TextStyle(
+                              color: plan.noCost
+                                  ? kPrimary
+                                  : _mutedText,
+                              fontSize: 11.5,
+                              fontWeight:
+                              plan.noCost
+                                  ? FontWeight
+                                  .w600
+                                  : FontWeight
+                                  .normal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    if (plan.noCost)
+                      Container(
+                        margin:
+                        const EdgeInsets.only(
+                          right: 7,
                         ),
-                      Text(
-                        '₹${plan.emiAmount.toStringAsFixed(0)}/month',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        padding:
+                        const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration:
+                        BoxDecoration(
+                          color:
+                          kPrimary
+                              .withOpacity(.13),
+                          borderRadius:
+                          BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          'No Cost',
+                          style: TextStyle(
+                            color: kPrimary,
+                            fontSize: 10,
+                            fontWeight:
+                            FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ],
+
+                    Text(
+                      '₹${plan.emiAmount.toStringAsFixed(0)}',
+                      style: TextStyle(
+                        color: _primaryText,
+                        fontSize: 13,
+                        fontWeight:
+                        FontWeight.w700,
+                      ),
+                    ),
+
+                    const SizedBox(width: 2),
+
+                    Text(
+                      '/mo',
+                      style: TextStyle(
+                        color: _mutedText,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        }).toList(),
+            );
+          },
+        ).toList(),
       ),
     );
   }
 
-  Widget _buildConfirmBar() {
-    return SafeArea(
-      top: false,
+  // ============================================================
+  // EMPTY STATE
+  // ============================================================
+
+  Widget _buildEmptyState() {
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-        child: SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: kPrimary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+        padding:
+        const EdgeInsets.all(30),
+        child: Column(
+          mainAxisSize:
+          MainAxisSize.min,
+          children: [
+            Container(
+              width: 62,
+              height: 62,
+              decoration:
+              BoxDecoration(
+                color:
+                kPrimary.withOpacity(.10),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons
+                    .credit_card_off_outlined,
+                color: kPrimary,
+                size: 28,
               ),
             ),
-            onPressed: _confirm,
-            child: Text(
-              'Confirm ₹${_selectedPlan!.emiAmount.toStringAsFixed(0)}/mo · ${_selectedBank!.name}',
-              style: const TextStyle(
-                color: Colors.black,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
+
+            const SizedBox(height: 15),
+
+            Text(
+              _noCostOnly
+                  ? 'No Cost EMI available'
+                  : 'No EMI options available',
+              textAlign:
+              TextAlign.center,
+              style: TextStyle(
+                color: _primaryText,
+                fontSize: 15,
+                fontWeight:
+                FontWeight.w600,
               ),
-              overflow: TextOverflow.ellipsis,
+            ),
+
+            const SizedBox(height: 6),
+
+            Text(
+              _noCostOnly
+                  ? 'Try turning off the No Cost EMI filter.'
+                  : 'Please try again later.',
+              textAlign:
+              TextAlign.center,
+              style: TextStyle(
+                color: _mutedText,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // CONFIRM BAR
+  // ============================================================
+
+  Widget _buildConfirmBar() {
+    final plan = _selectedPlan!;
+    final bank = _selectedBank!;
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding:
+        const EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          14,
+        ),
+        decoration: BoxDecoration(
+          color: _sheetBg,
+          border: Border(
+            top: BorderSide(
+              color: _dividerColor,
+            ),
+          ),
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          height: 51,
+          child: ElevatedButton(
+            onPressed: _confirm,
+            style:
+            ElevatedButton.styleFrom(
+              backgroundColor: kPrimary,
+              foregroundColor:
+              Colors.black,
+              elevation: 0,
+              shape:
+              RoundedRectangleBorder(
+                borderRadius:
+                BorderRadius.circular(13),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment:
+              MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons
+                      .check_circle_outline_rounded,
+                  size: 19,
+                  color: Colors.black,
+                ),
+
+                const SizedBox(width: 7),
+
+                Flexible(
+                  child: Text(
+                    'Confirm ₹${plan.emiAmount.toStringAsFixed(0)}/mo · ${bank.name}',
+                    maxLines: 1,
+                    overflow:
+                    TextOverflow.ellipsis,
+                    style:
+                    const TextStyle(
+                      color: Colors.black,
+                      fontSize: 13.5,
+                      fontWeight:
+                      FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

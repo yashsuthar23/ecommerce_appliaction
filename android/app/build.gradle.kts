@@ -56,6 +56,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.2.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+
 }
 
 flutter {

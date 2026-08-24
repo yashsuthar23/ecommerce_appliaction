@@ -6,6 +6,8 @@ import '../Controller/login_controller.dart';
 import '../Controller/register_controller.dart';
 import 'forgot_password.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class LoginPage extends StatefulWidget {
   final bool isLogin;
 
@@ -25,9 +27,35 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   // DESIGN TOKENS (matches eMart app-wide theme)
   // ============================================================
 
-  static const Color primary = Color(0xFF19C5B8);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF081C2D);
   static const Color secondaryBg = Color(0xFF0F4C5C);
+
+  // Theme-aware tokens — read Theme.of(context) so Light/Dark/System all
+  // resolve correctly. `context` is available via State.context.
+  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
+
+  List<Color> get _bgGradient => _isDark
+      ? const [darkBg, secondaryBg, Color(0xFF0B3446)]
+      : const [Color(0xFFEFFBF9), Color(0xFFE0F3EF), Color(0xFFD3ECE7)];
+
+  Color get _scaffoldBg => _isDark ? darkBg : const Color(0xFFEFFBF9);
+  Color get _onBg => _isDark ? Colors.white : const Color(0xFF0B2530);
+  Color get _onBgMuted =>
+      _isDark ? Colors.white.withOpacity(.8) : const Color(0xFF33555A);
+  Color get _onBgFaint => _isDark ? Colors.white70 : const Color(0xFF5E7B7F);
+  Color get _cardBg =>
+      _isDark ? Colors.white.withOpacity(.08) : Colors.white;
+  Color get _cardBorder =>
+      _isDark ? Colors.white.withOpacity(.12) : const Color(0xFFD8EDEA);
+  Color get _fieldFill =>
+      _isDark ? Colors.white.withOpacity(.08) : const Color(0xFFF2FAF8);
+  Color get _fieldBorder =>
+      _isDark ? Colors.white.withOpacity(.08) : const Color(0xFFD8EDEA);
+  Color get _toggleTrackBg =>
+      _isDark ? Colors.white.withOpacity(.12) : const Color(0xFFE3F5F2);
+  Color get _shadowColor =>
+      _isDark ? Colors.black.withOpacity(.25) : Colors.black.withOpacity(.06);
 
   // ============================================================
   // PASSWORD VISIBILITY
@@ -347,17 +375,17 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: darkBg,
+      backgroundColor: _scaffoldBg,
       resizeToAvoidBottomInset: true,
       body: SizedBox(
         height: MediaQuery.of(context).size.height,
         width: double.infinity,
         child: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [darkBg, secondaryBg, Color(0xFF0B3446)],
+              colors: _bgGradient,
             ),
           ),
           child: SafeArea(
@@ -411,10 +439,10 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                         opacity: _titleFade,
                         child: SlideTransition(
                           position: _titleSlide,
-                          child: const Text(
+                          child: Text(
                             "E-Commerce",
                             style: TextStyle(
-                              color: Colors.white,
+                              color: _onBg,
                               fontSize: 32,
                               fontWeight: FontWeight.bold,
                             ),
@@ -430,10 +458,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                           position: _welcomeSlide,
                           child: Text(
                             isLogin ? "Welcome Back 👋" : "Create Your Account",
-                            style: TextStyle(
-                              color: Colors.white.withOpacity(.8),
-                              fontSize: 15,
-                            ),
+                            style: TextStyle(color: _onBgMuted, fontSize: 15),
                           ),
                         ),
                       ),
@@ -457,14 +482,12 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                           child: Container(
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(.08),
+                              color: _cardBg,
                               borderRadius: BorderRadius.circular(30),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(.12),
-                              ),
+                              border: Border.all(color: _cardBorder),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(.25),
+                                  color: _shadowColor,
                                   blurRadius: 30,
                                   offset: const Offset(0, 12),
                                 ),
@@ -542,13 +565,14 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   }
 
   Widget _glowCircle(double size, {double opacity = .05}) {
+    final Color glowColor = _isDark
+        ? Colors.white.withOpacity(opacity)
+        : primary.withOpacity(opacity + .03);
+
     return Container(
       height: size,
       width: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withOpacity(opacity),
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: glowColor),
     );
   }
 
@@ -642,9 +666,9 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Text(
+                  Text(
                     "Remember Me",
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                    style: TextStyle(color: _onBgFaint, fontSize: 13),
                   ),
                 ],
               ),
@@ -654,12 +678,15 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: () => Get.to(() => const ForgotPasswordScreen()),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 5,
+                  ),
                   child: Text(
                     "Forgot Password?",
                     style: TextStyle(
-                      color: Colors.white,
+                      color: _onBg,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -784,7 +811,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                       return LinearProgressIndicator(
                         value: value,
                         minHeight: 6,
-                        backgroundColor: Colors.white.withOpacity(.15),
+                        backgroundColor: _toggleTrackBg,
                         valueColor: AlwaysStoppedAnimation<Color>(
                           passwordStrengthColor,
                         ),
@@ -865,8 +892,8 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Text.rich(
                       TextSpan(
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: _onBgFaint,
                           fontSize: 13,
                         ),
                         children: [
@@ -987,7 +1014,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       height: 58,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.12),
+        color: _toggleTrackBg,
         borderRadius: BorderRadius.circular(50),
       ),
       child: Row(
@@ -1023,7 +1050,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(50),
               gradient: selected
-                  ? const LinearGradient(
+                  ? LinearGradient(
                 colors: [primary, secondaryBg],
               )
                   : null,
@@ -1031,7 +1058,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
             child: AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 250),
               style: TextStyle(
-                color: selected ? Colors.white : Colors.white70,
+                color: selected ? Colors.white : _onBgFaint,
                 fontWeight: FontWeight.bold,
                 fontSize: selected ? 15 : 14,
               ),
@@ -1069,13 +1096,13 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       autocorrect: false,
       obscureText: isPassword ? !isVisible : false,
       inputFormatters: inputFormatters,
-      style: const TextStyle(color: Colors.white),
+      style: TextStyle(color: _onBg),
       decoration: InputDecoration(
         labelText: hint,
-        labelStyle: const TextStyle(color: Colors.white70),
+        labelStyle: TextStyle(color: _onBgFaint),
         errorText: errorText,
         errorStyle: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
-        prefixIcon: Icon(icon, color: Colors.white70),
+        prefixIcon: Icon(icon, color: _onBgFaint),
         suffixIcon: isPassword
             ? IconButton(
           onPressed: onToggle,
@@ -1086,13 +1113,13 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
             child: Icon(
               isVisible ? Icons.visibility : Icons.visibility_off,
               key: ValueKey(isVisible),
-              color: Colors.white70,
+              color: _onBgFaint,
             ),
           ),
         )
             : null,
         filled: true,
-        fillColor: Colors.white.withOpacity(.08),
+        fillColor: _fieldFill,
         contentPadding:
         const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
         border: OutlineInputBorder(
@@ -1101,11 +1128,11 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: Colors.white.withOpacity(.08)),
+          borderSide: BorderSide(color: _fieldBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: primary, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
@@ -1151,7 +1178,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
           height: 58,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [primary, secondaryBg]),
+              gradient: LinearGradient(colors: [primary, secondaryBg]),
               borderRadius: BorderRadius.circular(18),
               boxShadow: [
                 BoxShadow(
@@ -1230,7 +1257,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       key: key,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(text, style: const TextStyle(color: Colors.white70)),
+        Text(text, style: TextStyle(color: _onBgFaint)),
         Material(
           color: Colors.transparent,
           child: InkWell(
@@ -1240,7 +1267,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
               child: Text(
                 action,
-                style: const TextStyle(
+                style: TextStyle(
                   color: primary,
                   fontWeight: FontWeight.bold,
                 ),

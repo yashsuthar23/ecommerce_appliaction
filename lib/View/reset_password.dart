@@ -1,6 +1,76 @@
 import 'package:flutter/material.dart';
 import 'login_screen.dart';
 
+/// Small immutable bundle of the colors that change between light/dark mode.
+/// Computed fresh in build() from Theme.of(context) rather than stored as
+/// ad-hoc mutable fields, so it can't go stale and there's one source of
+/// truth for what each color means.
+class _ResetTheme {
+  final bool isDark;
+  final Color scaffoldBg;
+  final Color onBg;
+  final Color onBgMuted;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color fieldBg;
+  final Color circle1;
+  final Color circle2;
+  final List<Color> bgGradient;
+
+  const _ResetTheme({
+    required this.isDark,
+    required this.scaffoldBg,
+    required this.onBg,
+    required this.onBgMuted,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.fieldBg,
+    required this.circle1,
+    required this.circle2,
+    required this.bgGradient,
+  });
+
+  factory _ResetTheme.of(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (isDark) {
+      return const _ResetTheme(
+        isDark: true,
+        scaffoldBg: Color(0xFF1A7D73),
+        onBg: Colors.white,
+        onBgMuted: Color(0xBFFFFFFF), // white @ 75%
+        cardBg: Color(0x1AFFFFFF), // white @ 10%
+        cardBorder: Color(0x14FFFFFF), // white @ 8%
+        fieldBg: Color(0x14FFFFFF), // white @ 8%
+        circle1: Color(0x0DFFFFFF), // white @ 5%
+        circle2: Color(0x0AFFFFFF), // white @ 4%
+        bgGradient: [
+          Color(0xFF071C36),
+          Color(0xFF0F4F4A),
+          Color(0xFF1A7D73),
+        ],
+      );
+    }
+
+    return const _ResetTheme(
+      isDark: false,
+      scaffoldBg: Color(0xFFEFFBF9),
+      onBg: Color(0xFF0B2530),
+      onBgMuted: Color(0xFF4B6B70),
+      cardBg: Colors.white,
+      cardBorder: Color(0xFFD8EDEA),
+      fieldBg: Color(0xFFF1FAF8),
+      circle1: Color(0x0D009688), // teal @ 5%
+      circle2: Color(0x0A009688), // teal @ 4%
+      bgGradient: [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ],
+    );
+  }
+}
+
 class ResetPasswordPage extends StatefulWidget {
   const ResetPasswordPage({super.key});
 
@@ -37,20 +107,18 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = _ResetTheme.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF1A7D73),
+      backgroundColor: theme.scaffoldBg,
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF071C36),
-              Color(0xFF0F4F4A),
-              Color(0xFF1A7D73),
-            ],
+            colors: theme.bgGradient,
           ),
         ),
         child: SafeArea(
@@ -64,7 +132,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                   width: 220,
                   height: 220,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.05),
+                    color: theme.circle1,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -76,7 +144,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                   width: 260,
                   height: 260,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(.04),
+                    color: theme.circle2,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -108,12 +176,12 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                       child: Container(
                                         padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(
-                                          color: Colors.white.withOpacity(.12),
+                                          color: theme.cardBg,
                                           borderRadius: BorderRadius.circular(12),
                                         ),
-                                        child: const Icon(
+                                        child: Icon(
                                           Icons.arrow_back_ios_new,
-                                          color: Colors.white,
+                                          color: theme.onBg,
                                           size: 18,
                                         ),
                                       ),
@@ -133,6 +201,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                       ],
                                     ),
                                   ),
+                                  // This sits on a fixed teal gradient in both
+                                  // themes, so it must stay white regardless
+                                  // of theme.onBg (which flips to a dark color
+                                  // in light mode and would be invisible here).
                                   child: const Icon(
                                     Icons.lock_reset_rounded,
                                     color: Colors.white,
@@ -140,10 +212,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 30),
-                                const Text(
+                                Text(
                                   "Reset Password",
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: theme.onBg,
                                     fontSize: 32,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -153,7 +225,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                   "Create a strong new password for your account",
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(.75),
+                                    color: theme.onBgMuted,
                                     fontSize: 15,
                                   ),
                                 ),
@@ -163,15 +235,16 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                 Container(
                                   padding: const EdgeInsets.all(24),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(.12),
+                                    color: theme.cardBg,
                                     borderRadius: BorderRadius.circular(30),
                                     border: Border.all(
-                                      color: Colors.white.withOpacity(.12),
+                                      color: theme.cardBorder,
                                     ),
                                   ),
                                   child: Column(
                                     children: [
                                       _passwordField(
+                                        theme: theme,
                                         controller: passwordController,
                                         hint: "New Password",
                                         obscure: hidePassword,
@@ -192,6 +265,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                       ),
                                       const SizedBox(height: 20),
                                       _passwordField(
+                                        theme: theme,
                                         controller: confirmPasswordController,
                                         hint: "Confirm Password",
                                         obscure: hideConfirmPassword,
@@ -223,6 +297,11 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                               borderRadius: BorderRadius.circular(18),
                                             ),
                                           ),
+                                          // Button background is a fixed teal
+                                          // in both themes, so the label must
+                                          // stay white for contrast — not
+                                          // theme.onBg, which would go dark
+                                          // (and unreadable) in light mode.
                                           child: const Text(
                                             "Reset Password",
                                             style: TextStyle(
@@ -266,6 +345,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
   }
 
   Widget _passwordField({
+    required _ResetTheme theme,
     required TextEditingController controller,
     required String hint,
     required bool obscure,
@@ -276,29 +356,29 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       controller: controller,
       obscureText: obscure,
       validator: validator,
-      style: const TextStyle(
-        color: Colors.white,
+      style: TextStyle(
+        color: theme.onBg,
         fontSize: 15,
       ),
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: TextStyle(
-          color: Colors.white.withOpacity(.65),
+          color: theme.onBgMuted,
           fontSize: 15,
         ),
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.lock_outline_rounded,
-          color: Colors.white70,
+          color: theme.onBgMuted,
         ),
         suffixIcon: IconButton(
           onPressed: onToggle,
           icon: Icon(
             obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-            color: Colors.white70,
+            color: theme.onBgMuted,
           ),
         ),
         filled: true,
-        fillColor: Colors.white.withOpacity(.08),
+        fillColor: theme.fieldBg,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 20,
           vertical: 18,
@@ -310,7 +390,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide(
-            color: Colors.white.withOpacity(.08),
+            color: theme.cardBorder,
           ),
         ),
         focusedBorder: OutlineInputBorder(

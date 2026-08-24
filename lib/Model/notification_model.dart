@@ -33,6 +33,8 @@ class NotificationModel {
     switch (iconKey) {
       case "order_confirmed":
         return Icons.check_circle_outline;
+      case "order_cancelled":
+        return Icons.cancel_outlined;
       case "payment":
         return Icons.payment;
       case "shipped":

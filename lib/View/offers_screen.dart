@@ -1,28 +1,91 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
+/// Small immutable bundle of the colors that change between light/dark mode.
+/// Computed fresh on every build() instead of being stored as mutable
+/// fields on a StatelessWidget (which is unsafe: a single widget instance
+/// can be reused across rebuilds/hot reloads, so mutable instance fields
+/// on a StatelessWidget lead to stale or inconsistent theme state).
+class _OffersTheme {
+  final bool isDark;
+  final Color onBg;
+  final Color onBgMuted;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color circle1;
+  final Color circle2;
+  final List<Color> bgGradient;
+
+  const _OffersTheme({
+    required this.isDark,
+    required this.onBg,
+    required this.onBgMuted,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.circle1,
+    required this.circle2,
+    required this.bgGradient,
+  });
+
+  factory _OffersTheme.of(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (isDark) {
+      return _OffersTheme(
+        isDark: true,
+        onBg: Colors.white,
+        onBgMuted: Colors.white.withOpacity(.75),
+        cardBg: Colors.white.withOpacity(.10),
+        cardBorder: Colors.white.withOpacity(.15),
+        circle1: Colors.white.withOpacity(.05),
+        circle2: Colors.white.withOpacity(.04),
+        bgGradient: const [
+          OffersScreen.darkBg,
+          OffersScreen.secondaryBg,
+          Color(0xFF15746D),
+        ],
+      );
+    }
+
+    return _OffersTheme(
+      isDark: false,
+      onBg: const Color(0xFF0B2530),
+      onBgMuted: const Color(0xFF4B6B70),
+      cardBg: Colors.white,
+      cardBorder: const Color(0xFFD8EDEA),
+      circle1: Colors.teal.withOpacity(.05),
+      circle2: Colors.teal.withOpacity(.04),
+      bgGradient: const [
+        Color(0xFFEFFBF9),
+        Color(0xFFE3F5F2),
+        Color(0xFFD7EFEA),
+      ],
+    );
+  }
+}
+
 class OffersScreen extends StatelessWidget {
   const OffersScreen({super.key});
 
-  static const Color primary = Color(0xFF1CC7B8);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF071B2F);
   static const Color secondaryBg = Color(0xFF0F7A72);
 
   @override
   Widget build(BuildContext context) {
+    final theme = _OffersTheme.of(context);
+
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              darkBg,
-              secondaryBg,
-              Color(0xFF15746D),
-            ],
+            colors: theme.bgGradient,
           ),
         ),
         child: SafeArea(
@@ -37,7 +100,7 @@ class OffersScreen extends StatelessWidget {
                   width: 250,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(.05),
+                    color: theme.circle1,
                   ),
                 ),
               ),
@@ -49,7 +112,7 @@ class OffersScreen extends StatelessWidget {
                   width: 220,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(.04),
+                    color: theme.circle2,
                   ),
                 ),
               ),
@@ -58,7 +121,8 @@ class OffersScreen extends StatelessWidget {
                 children: [
                   /// Custom AppBar
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+                    padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
                     child: Row(
                       children: [
                         GestureDetector(
@@ -67,25 +131,23 @@ class OffersScreen extends StatelessWidget {
                             height: 48,
                             width: 48,
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(.10),
+                              color: theme.cardBg,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(.15),
-                              ),
+                              border: Border.all(color: theme.cardBorder),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.arrow_back_ios_new,
-                              color: Colors.white,
+                              color: theme.onBg,
                               size: 18,
                             ),
                           ),
                         ),
-                        const Expanded(
+                        Expanded(
                           child: Center(
                             child: Text(
                               "Offers & Coupons",
                               style: TextStyle(
-                                color: Colors.white,
+                                color: theme.onBg,
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -106,10 +168,10 @@ class OffersScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       children: [
                         const SizedBox(height: 10),
-                        const Text(
+                        Text(
                           "Available Offers",
                           style: TextStyle(
-                            color: Colors.white,
+                            color: theme.onBg,
                             fontSize: 26,
                             fontWeight: FontWeight.bold,
                           ),
@@ -118,7 +180,7 @@ class OffersScreen extends StatelessWidget {
                         Text(
                           "Apply these coupons during checkout.",
                           style: TextStyle(
-                            color: Colors.white.withOpacity(.75),
+                            color: theme.onBgMuted,
                             fontSize: 15,
                           ),
                         ),
@@ -129,6 +191,7 @@ class OffersScreen extends StatelessWidget {
                           description: "Get 50% OFF on your first order",
                           color: const Color(0xff22E5D5),
                           onApply: () {},
+                          theme: theme,
                         ),
                         const SizedBox(height: 18),
 
@@ -137,6 +200,7 @@ class OffersScreen extends StatelessWidget {
                           description: "Flat ₹100 OFF on orders above ₹999",
                           color: const Color(0xff00C896),
                           onApply: () {},
+                          theme: theme,
                         ),
                         const SizedBox(height: 18),
 
@@ -145,6 +209,7 @@ class OffersScreen extends StatelessWidget {
                           description: "Free Delivery on all orders",
                           color: const Color(0xff00D4FF),
                           onApply: () {},
+                          theme: theme,
                         ),
                         const SizedBox(height: 20),
                       ],
@@ -165,6 +230,7 @@ class OfferCard extends StatelessWidget {
   final String description;
   final Color color;
   final VoidCallback onApply;
+  final _OffersTheme theme;
 
   const OfferCard({
     super.key,
@@ -172,6 +238,7 @@ class OfferCard extends StatelessWidget {
     required this.description,
     required this.color,
     required this.onApply,
+    required this.theme,
   });
 
   @override
@@ -179,11 +246,9 @@ class OfferCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.08),
+        color: theme.cardBg,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Colors.white.withOpacity(.08),
-        ),
+        border: Border.all(color: theme.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -206,8 +271,8 @@ class OfferCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   code,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: theme.onBg,
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
                     letterSpacing: 0.5,
@@ -216,14 +281,14 @@ class OfferCard extends StatelessWidget {
               ),
               IconButton(
                 onPressed: () async {
-
                   await Clipboard.setData(ClipboardData(text: code));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF13A89B),
                         behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
                         content: Text("🎉 Code '$code' copied to clipboard!"),
                       ),
                     );
@@ -231,7 +296,7 @@ class OfferCard extends StatelessWidget {
                 },
                 icon: Icon(
                   Icons.copy_rounded,
-                  color: Colors.white.withOpacity(.6),
+                  color: theme.onBgMuted,
                   size: 20,
                 ),
               )
@@ -241,13 +306,12 @@ class OfferCard extends StatelessWidget {
           Text(
             description,
             style: TextStyle(
-              color: Colors.white.withOpacity(.8),
+              color: theme.onBgMuted,
               fontSize: 14,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 18),
-
 
           InkWell(
             onTap: onApply,

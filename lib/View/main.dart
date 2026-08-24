@@ -1,3 +1,4 @@
+import 'package:emart/Controller/notification_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -7,6 +8,7 @@ import '../Controller/cart_controller.dart';
 import '../Controller/order_controller.dart';
 import '../Controller/profile_controller.dart';
 import '../Controller/wishlist_controller.dart';
+import '../Controller/theme_controller.dart';
 
 // Used by CategoryScreen (and any other screen that needs to know when it
 // becomes visible again after a pushed screen is popped, e.g. to refresh
@@ -22,6 +24,8 @@ void main() {
   Get.put(WishlistController(), permanent: true);
   Get.put(OrderController(), permanent: true);
   Get.put(AddressController(), permanent: true);
+  Get.put(ThemeController(), permanent: true);
+  Get.put(NotificationController(), permanent: true);
   runApp(const MyApp());
 }
 
@@ -30,16 +34,19 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GetMaterialApp(
-      debugShowCheckedModeBanner: false,
-      navigatorObservers: [routeObserver],
+    return Obx(
+          () => GetMaterialApp(
+        debugShowCheckedModeBanner: false,
+        navigatorObservers: [routeObserver],
 
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
-        useMaterial3: true,
+        themeMode: ThemeController.to.themeMode.value,
+
+        theme: ThemeController.to.lightTheme,
+
+        darkTheme: ThemeController.to.darkTheme,
+
+        home: const SplashScreen(),
       ),
-
-      home: const SplashScreen(),
     );
   }
 }

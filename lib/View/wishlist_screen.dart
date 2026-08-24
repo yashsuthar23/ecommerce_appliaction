@@ -5,41 +5,98 @@ import '../Controller/wishlist_controller.dart';
 import '../Model/wishlist_model.dart';
 import 'product_details_screen.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
+/// Small immutable bundle of the colors that change between light/dark mode.
+/// Computed fresh on every build() instead of being stored as mutable
+/// fields on a StatelessWidget (which is unsafe: a single widget instance
+/// can be reused across rebuilds/hot reloads, so mutable instance fields
+/// on a StatelessWidget lead to stale or inconsistent theme state).
+class _WishlistTheme {
+  final bool isDark;
+  final Color scaffoldBg;
+  final Color onBg;
+  final Color onBgMuted;
+  final Color cardBg;
+  final Color cardBorder;
+  final List<Color> bgGradient;
+
+  const _WishlistTheme({
+    required this.isDark,
+    required this.scaffoldBg,
+    required this.onBg,
+    required this.onBgMuted,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.bgGradient,
+  });
+
+  factory _WishlistTheme.of(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (isDark) {
+      return const _WishlistTheme(
+        isDark: true,
+        scaffoldBg: WishlistScreen.darkBg,
+        onBg: Colors.white,
+        onBgMuted: Colors.white70,
+        cardBg: Color(0x1AFFFFFF),
+        // white @ 10%
+        cardBorder: Color(0x14FFFFFF),
+        // white @ 8%
+        bgGradient: [Color(0xFF071B2D), Color(0xFF0B3D3B), Color(0xFF15756B)],
+      );
+    }
+
+    return const _WishlistTheme(
+      isDark: false,
+      scaffoldBg: Color(0xFFEFFBF9),
+      onBg: Color(0xFF0B2530),
+      onBgMuted: Color(0xFF4B6B70),
+      cardBg: Colors.white,
+      cardBorder: Color(0xFFD8EDEA),
+      bgGradient: [Color(0xFFEFFBF9), Color(0xFFE3F5F2), Color(0xFFD7EFEA)],
+    );
+  }
+}
+
 class WishlistScreen extends StatelessWidget {
   WishlistScreen({super.key});
 
   final WishlistController controller = Get.find<WishlistController>();
 
-  static const Color primary = Color(0xFF18C5B5);
+  static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF071B2D);
 
   @override
   Widget build(BuildContext context) {
+    final theme = _WishlistTheme.of(context);
+
     return Scaffold(
-      backgroundColor: darkBg,
+      backgroundColor: theme.scaffoldBg,
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF071B2D), Color(0xFF0B3D3B), Color(0xFF15756B)],
+            colors: theme.bgGradient,
           ),
         ),
         child: SafeArea(
           child: Column(
             children: [
-              _buildHeader(),
+              _buildHeader(theme),
 
               Expanded(
                 child: Obx(() {
                   if (controller.isLoading.value) {
-                    return const Center(
+                    return Center(
                       child: CircularProgressIndicator(color: primary),
                     );
                   }
 
                   if (controller.wishlist.isEmpty) {
-                    return _buildEmptyState();
+                    return _buildEmptyState(theme);
                   }
 
                   return RefreshIndicator(
@@ -49,7 +106,7 @@ class WishlistScreen extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
                       itemCount: controller.wishlist.length,
                       itemBuilder: (context, index) {
-                        return _wishlistCard(controller.wishlist[index]);
+                        return _wishlistCard(controller.wishlist[index], theme);
                       },
                     ),
                   );
@@ -62,7 +119,7 @@ class WishlistScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(_WishlistTheme theme) {
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Row(
@@ -73,13 +130,13 @@ class WishlistScreen extends StatelessWidget {
               height: 46,
               width: 46,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.12),
+                color: theme.cardBg,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: theme.cardBorder),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new,
-                color: Colors.white,
+                color: theme.onBg,
                 size: 18,
               ),
             ),
@@ -87,11 +144,11 @@ class WishlistScreen extends StatelessWidget {
 
           const SizedBox(width: 15),
 
-          const Expanded(
+          Expanded(
             child: Text(
               "My Wishlist",
               style: TextStyle(
-                color: Colors.white,
+                color: theme.onBg,
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
               ),
@@ -107,7 +164,7 @@ class WishlistScreen extends StatelessWidget {
               ),
               child: Text(
                 "${controller.wishlist.length} Items",
-                style: const TextStyle(
+                style: TextStyle(
                   color: primary,
                   fontWeight: FontWeight.bold,
                 ),
@@ -119,7 +176,7 @@ class WishlistScreen extends StatelessWidget {
     );
   }
 
-  Widget _wishlistCard(WishlistItem item) {
+  Widget _wishlistCard(WishlistItem item, _WishlistTheme theme) {
     return GestureDetector(
       onTap: () {
         Get.to(() => ProductDetailsScreen(productId: item.id));
@@ -128,9 +185,9 @@ class WishlistScreen extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 18),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.10),
+          color: theme.cardBg,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white.withOpacity(0.08)),
+          border: Border.all(color: theme.cardBorder),
         ),
         child: Row(
           children: [
@@ -156,10 +213,10 @@ class WishlistScreen extends StatelessWidget {
                     return Container(
                       width: 110,
                       height: 110,
-                      color: Colors.white.withOpacity(0.1),
-                      child: const Icon(
+                      color: theme.cardBg,
+                      child: Icon(
                         Icons.image_not_supported,
-                        color: Colors.white70,
+                        color: theme.onBgMuted,
                       ),
                     );
                   },
@@ -177,8 +234,8 @@ class WishlistScreen extends StatelessWidget {
                     item.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: theme.onBg,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -188,7 +245,7 @@ class WishlistScreen extends StatelessWidget {
 
                   Text(
                     "₹${item.discountPrice.toStringAsFixed(0)}",
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: primary,
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
@@ -253,7 +310,7 @@ class WishlistScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(_WishlistTheme theme) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 30),
@@ -263,10 +320,10 @@ class WishlistScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(25),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.08),
+                color: theme.cardBg,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.favorite_border,
                 color: primary,
                 size: 70,
@@ -275,10 +332,10 @@ class WishlistScreen extends StatelessWidget {
 
             const SizedBox(height: 25),
 
-            const Text(
+            Text(
               "Wishlist is Empty",
               style: TextStyle(
-                color: Colors.white,
+                color: theme.onBg,
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
               ),
@@ -289,10 +346,7 @@ class WishlistScreen extends StatelessWidget {
             Text(
               "Save your favourite products\nand access them anytime.",
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
-                fontSize: 15,
-              ),
+              style: TextStyle(color: theme.onBgMuted, fontSize: 15),
             ),
           ],
         ),

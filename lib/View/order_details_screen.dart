@@ -1,30 +1,76 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../Controller/cart_controller.dart';
 import '../Model/cart_model.dart' as cart;
 import '../Model/order_model.dart';
 import 'cart_screen.dart';
 
+import '../Controller/app_colors.dart';
+import '../Controller/theme_controller.dart';
 class OrderDetailScreen extends StatelessWidget {
   final Datum order;
+  final int displayOrderNumber;
 
-  const OrderDetailScreen({super.key, required this.order});
+  OrderDetailScreen({
+    super.key,
+    required this.order,
+    required this.displayOrderNumber,
+  });
 
   // ================= COLORS — match existing app theme =================
-  static const Color primaryCyan = Color(0xff00E0C7);
+  static Color get primaryCyan => ThemeController.to.accentColor.value;
   static const Color darkBgTop = Color(0xff071B34);
   static const Color darkBgMid = Color(0xff0B4F4A);
   static const Color darkBgBottom = Color(0xff169B8F);
+
   // 🆕 Wallet accent — distinct from primaryCyan so wallet-specific rows
   // read as a separate category from the app's regular teal accents.
   static const Color walletAccent = Colors.tealAccent;
+
+  // Theme-aware colors, recomputed at the top of build().
+  bool _isDark = true;
+  Color _onBg = Colors.white;
+  Color _onBgMuted = Colors.white70;
+  Color _onBgFaint = Colors.white60;
+  Color _onBgFainter = Colors.white38;
+  Color _cardBg = Colors.white.withOpacity(.12);
+  Color _cardBorder = Colors.white.withOpacity(.08);
+  List<Color> _bgGradient = const [darkBgTop, darkBgMid, darkBgBottom];
+
+  void _refreshTheme(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_isDark) {
+      _onBg = Colors.white;
+      _onBgMuted = Colors.white70;
+      _onBgFaint = Colors.white60;
+      _onBgFainter = Colors.white38;
+      _cardBg = Colors.white.withOpacity(.12);
+      _cardBorder = Colors.white.withOpacity(.08);
+      _bgGradient = const [darkBgTop, darkBgMid, darkBgBottom];
+    } else {
+      _onBg = const Color(0xFF16343A);
+      _onBgMuted = const Color(0xFF527176);
+      _onBgFaint = const Color(0xFF6E898D);
+      _onBgFainter = const Color(0xFF9AB0B3);
+
+      _cardBg = const Color(0xFFF8FCFB);
+      _cardBorder = const Color(0xFFC8DFDC);
+
+      _bgGradient = const [
+        Color(0xFFF0FAF8),
+        Color(0xFFE7F6F3),
+        Color(0xFFDDF1EE),
+      ];
+    }
+  }
 
   /// ================= IMAGE URL =================
   String imageUrl(String? path) {
@@ -180,7 +226,9 @@ class OrderDetailScreen extends StatelessWidget {
 
   Future<void> _downloadOrderPDF(BuildContext context) async {
     try {
-      final regularData = await rootBundle.load("assets/fonts/Roboto-Regular.ttf");
+      final regularData = await rootBundle.load(
+        "assets/fonts/Roboto-Regular.ttf",
+      );
       final boldData = await rootBundle.load("assets/fonts/Roboto-Bold.ttf");
       final regular = pw.Font.ttf(regularData);
       final bold = pw.Font.ttf(boldData);
@@ -209,19 +257,19 @@ class OrderDetailScreen extends StatelessWidget {
       final itemsSummary = productEntries
           .map(
             (e) =>
-        "Item ID: ${e.key} | ${e.value.name ?? 'Item'} x${e.value.qty ?? 1}",
-      )
+                "Item ID: ${e.key} | ${e.value.name ?? 'Item'} x${e.value.qty ?? 1}",
+          )
           .join("\n");
       final shipName =
-      "${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}"
-          .trim();
+          "${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}"
+              .trim();
       final shipAddress = [
         order.shippingInfo?.shipAddress1,
         order.shippingInfo?.shipCity,
         order.shippingInfo?.shipCountry,
       ].where((e) => (e ?? "").trim().isNotEmpty).join(", ");
       final qrData =
-      """
+          """
 Order ID: ${order.id}
 $itemsSummary
 Name: ${shipName.isEmpty ? "N/A" : shipName}
@@ -229,7 +277,7 @@ Phone: ${order.shippingInfo?.shipPhone ?? "N/A"}
 Address: ${shipAddress.isEmpty ? "N/A" : shipAddress}
 Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
 """
-          .trim();
+              .trim();
 
       // ---- Brand palette (matches the reference invoice) ----
       const navy = PdfColor.fromInt(0xFF12213C);
@@ -248,7 +296,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
         try {
           final res = await http
               .get(Uri.parse(url))
-              .timeout(const Duration(seconds: 5));
+              .timeout(const Duration(seconds: 2));
 
           if (res.statusCode == 200) {
             productImages[url] = pw.MemoryImage(res.bodyBytes);
@@ -281,11 +329,11 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
       }
 
       pw.Widget cell(
-          String text, {
-            bool bold = false,
-            pw.TextAlign align = pw.TextAlign.left,
-            double size = 9,
-          }) {
+        String text, {
+        bool bold = false,
+        pw.TextAlign align = pw.TextAlign.left,
+        double size = 9,
+      }) {
         return pw.Padding(
           padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           child: pw.Text(
@@ -435,7 +483,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                         "Payment Status",
                         order.paymentStatus ?? "Pending",
                         valueColor:
-                        (order.paymentStatus?.toLowerCase() == "paid")
+                            (order.paymentStatus?.toLowerCase() == "paid")
                             ? PdfColors.green700
                             : PdfColors.orange700,
                       ),
@@ -587,8 +635,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                   final i = entry.key + 1;
                   final item = entry.value;
                   final lineTotal = (item.price ?? 0) * (item.qty ?? 1);
-                  final url = imageUrl(item.photo);
-                  final img = productImages[url];
+                  final img = null;
 
                   return pw.TableRow(
                     children: [
@@ -607,19 +654,19 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                               ),
                               child: img != null
                                   ? pw.ClipRRect(
-                                horizontalRadius: 4,
-                                verticalRadius: 4,
-                                child: pw.Image(
-                                  img,
-                                  fit: pw.BoxFit.cover,
-                                ),
-                              )
+                                      horizontalRadius: 4,
+                                      verticalRadius: 4,
+                                      child: pw.Image(
+                                        img,
+                                        fit: pw.BoxFit.cover,
+                                      ),
+                                    )
                                   : pw.Center(
-                                child: pw.Text(
-                                  "N/A",
-                                  style: pw.TextStyle(fontSize: 6),
-                                ),
-                              ),
+                                      child: pw.Text(
+                                        "N/A",
+                                        style: pw.TextStyle(fontSize: 6),
+                                      ),
+                                    ),
                             ),
                             pw.SizedBox(width: 6),
                             pw.Expanded(
@@ -741,7 +788,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                           pw.SizedBox(height: 4),
                           pw.Row(
                             mainAxisAlignment:
-                            pw.MainAxisAlignment.spaceBetween,
+                                pw.MainAxisAlignment.spaceBetween,
                             children: [
                               pw.Text(
                                 "Wallet Used",
@@ -964,19 +1011,84 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
         ),
       );
 
-      // ---- SAFE PRINT / SHARE LOGIC ----
+      // ================= DIRECT DOWNLOAD =================
       final pdfBytes = await pdf.save();
 
-      try {
-        // 1. Try Layout Print first
-        await Printing.layoutPdf(
-          onLayout: (PdfPageFormat format) async => pdfBytes,
+      final fileName = "Invoice_${order.id}.pdf";
+
+      Directory downloadDir;
+
+      if (Platform.isAndroid) {
+        // Android public Downloads folder
+        final directories = await getExternalStorageDirectories(
+          type: StorageDirectory.downloads,
         );
-      } on PlatformException catch (_) {
-        // 2. If no print activity is found on device, fall back to Share
-        await Printing.sharePdf(
-          bytes: pdfBytes,
-          filename: 'Invoice_${order.id}.pdf',
+
+        if (directories != null && directories.isNotEmpty) {
+          downloadDir = directories.first;
+        } else {
+          // Fallback if Downloads directory is unavailable
+          downloadDir = await getApplicationDocumentsDirectory();
+        }
+      } else {
+        // iOS / other platforms fallback
+        downloadDir = await getApplicationDocumentsDirectory();
+      }
+
+      final file = File("${downloadDir.path}/$fileName");
+
+      // Save PDF
+      await file.writeAsBytes(pdfBytes, flush: true);
+
+      // ================= SUCCESS MESSAGE =================
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.green.shade600,
+            duration: const Duration(seconds: 3),
+            margin: const EdgeInsets.all(16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            content: const Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: Colors.white, size: 24),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    "Invoice downloaded successfully",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      // ✅ PDF process completed successfully
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 10),
+                Expanded(child: Text("Invoice downloaded successfully")),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+            duration: Duration(seconds: 2),
+          ),
         );
       }
     } catch (e) {
@@ -1060,12 +1172,12 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
       String itemsText = products
           .map(
             (item) =>
-        "• ${item.name} (x${item.qty ?? 1}) - $cSign${((item.price ?? 0) * (item.qty ?? 1)).toStringAsFixed(2)}",
-      )
+                "• ${item.name} (x${item.qty ?? 1}) - $cSign${((item.price ?? 0) * (item.qty ?? 1)).toStringAsFixed(2)}",
+          )
           .join("\n");
 
       final String shareText =
-      """
+          """
 📦 *Order Summary*
 ---------------------------
 🆔 *Order ID:* ${order.id}
@@ -1116,6 +1228,8 @@ Thank you for shopping with us! 🎉
 
   @override
   Widget build(BuildContext context) {
+    _refreshTheme(context);
+
     // Keep the map entries (not just .values) so each product card can
     // carry its map key through to "Buy it again" — order_model.CartItem
     // has no id/itemId field of its own; the product's item id is only
@@ -1131,7 +1245,7 @@ Thank you for shopping with us! 🎉
     final isCancelled = order.orderStatus?.toLowerCase() == "cancelled";
     final isDelivered =
         order.orderStatus?.toLowerCase() == "delivered" ||
-            order.orderStatus?.toLowerCase() == "completed";
+        order.orderStatus?.toLowerCase() == "completed";
 
     // PopScope: whatever SnackBar is currently showing (e.g. from "Buy it
     // again") is bound to the app-level ScaffoldMessenger, not to this
@@ -1157,7 +1271,7 @@ Thank you for shopping with us! 🎉
           backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
-          iconTheme: const IconThemeData(color: Colors.white),
+          iconTheme: IconThemeData(color: _onBg),
           leading: Builder(
             builder: (context) => IconButton(
               icon: const Icon(Icons.arrow_back_ios_new, size: 18),
@@ -1168,23 +1282,21 @@ Thank you for shopping with us! 🎉
             ),
           ),
           title: Text(
-            "Order #${order.id}",
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
+            "Order details",
+
+            style: TextStyle(color: _onBg, fontWeight: FontWeight.bold),
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.share_outlined, color: Colors.white),
+              icon: Icon(Icons.share_outlined, color: _onBg),
               onPressed: _shareOrderDetails,
             ),
           ],
         ),
         body: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [darkBgTop, darkBgMid, darkBgBottom],
+              colors: _bgGradient,
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1202,7 +1314,7 @@ Thank you for shopping with us! 🎉
 
                   /// ================= PRODUCTS (fade + slide up, staggered) =================
                   ...productEntries.asMap().entries.map(
-                        (e) => _FadeSlideUp(
+                    (e) => _FadeSlideUp(
                       index: e.key,
                       child: _productCard(
                         context,
@@ -1223,8 +1335,8 @@ Thank you for shopping with us! 🎉
                         Text(
                           "${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}"
                               .trim(),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: _onBg,
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -1233,22 +1345,19 @@ Thank you for shopping with us! 🎉
                           const SizedBox(height: 4),
                           Text(
                             order.shippingInfo!.shipAddress1!,
-                            style: const TextStyle(color: Colors.white70),
+                            style: TextStyle(color: _onBgMuted),
                           ),
                         ],
                         if (order.shippingInfo?.shipCity != null)
                           Text(
                             "${order.shippingInfo!.shipCity!}, ${order.shippingInfo?.shipCountry ?? ""}",
-                            style: const TextStyle(color: Colors.white70),
+                            style: TextStyle(color: _onBgMuted),
                           ),
                         if (order.shippingInfo?.shipPhone != null) ...[
                           const SizedBox(height: 4),
                           Text(
                             "Phone: ${order.shippingInfo!.shipPhone!}",
-                            style: const TextStyle(
-                              color: Colors.white60,
-                              fontSize: 13,
-                            ),
+                            style: TextStyle(color: _onBgFaint, fontSize: 13),
                           ),
                         ],
                       ],
@@ -1265,9 +1374,9 @@ Thank you for shopping with us! 🎉
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
+                            Text(
                               "Payment Method",
-                              style: TextStyle(color: Colors.white70),
+                              style: TextStyle(color: _onBgMuted),
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -1275,7 +1384,7 @@ Thank you for shopping with us! 🎉
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.08),
+                                color: _cardBorder,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
                                   color: primaryCyan.withOpacity(0.4),
@@ -1288,7 +1397,7 @@ Thank you for shopping with us! 🎉
                                     order.paymentMethod?.toLowerCase() == "card"
                                         ? Icons.credit_card_rounded
                                         : order.paymentMethod?.toLowerCase() ==
-                                        "upi"
+                                              "upi"
                                         ? Icons.qr_code_2_rounded
                                         : Icons.account_balance_wallet_rounded,
                                     color: primaryCyan,
@@ -1296,9 +1405,10 @@ Thank you for shopping with us! 🎉
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    (order.paymentMethod ?? "N/A").toUpperCase(),
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    (order.paymentMethod ?? "N/A")
+                                        .toUpperCase(),
+                                    style: TextStyle(
+                                      color: _onBg,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
                                     ),
@@ -1335,11 +1445,12 @@ Thank you for shopping with us! 🎉
                         _summaryRow(
                           "Payment Status",
                           order.paymentStatus ?? "Pending",
-                          valueColor: order.paymentStatus?.toLowerCase() == "paid"
+                          valueColor:
+                              order.paymentStatus?.toLowerCase() == "paid"
                               ? Colors.greenAccent
                               : Colors.orangeAccent,
                         ),
-                        const Divider(color: Colors.white12, height: 24),
+                        Divider(color: _onBgFainter, height: 24),
                         _summaryRow(
                           "Subtotal",
                           "$cSign${subtotal.toStringAsFixed(0)}",
@@ -1372,7 +1483,7 @@ Thank you for shopping with us! 🎉
                             valueColor: walletAccent,
                           ),
                         ],
-                        const Divider(color: Colors.white24, height: 24),
+                        Divider(color: _onBgFainter, height: 24),
                         _summaryRow(
                           // 🆕 Label + value swap to "Amount Paid" once
                           // wallet has covered part of the order; otherwise
@@ -1397,20 +1508,20 @@ Thank you for shopping with us! 🎉
                         // builds, then "✓ Invoice Ready" briefly on success.
                         _DownloadInvoiceButton(onDownload: _downloadOrderPDF),
                         const SizedBox(height: 20),
-                        const Divider(color: Colors.white12, height: 1),
+                        Divider(color: _onBgFainter, height: 1),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           "Need Help with this order?",
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _onBg,
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           "If you have any issues regarding delivery or products, reach out to us.",
-                          style: TextStyle(color: Colors.white60, fontSize: 12),
+                          style: TextStyle(color: _onBgFaint, fontSize: 12),
                         ),
                         const SizedBox(height: 14),
                         Row(
@@ -1418,8 +1529,8 @@ Thank you for shopping with us! 🎉
                             Expanded(
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: Colors.white24),
-                                  foregroundColor: Colors.white,
+                                  side: BorderSide(color: _onBgFainter),
+                                  foregroundColor: _onBg,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 12,
                                   ),
@@ -1443,8 +1554,8 @@ Thank you for shopping with us! 🎉
                             Expanded(
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: Colors.white24),
-                                  foregroundColor: Colors.white,
+                                  side: BorderSide(color: _onBgFainter),
+                                  foregroundColor: _onBg,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 12,
                                   ),
@@ -1475,7 +1586,7 @@ Thank you for shopping with us! 🎉
                     const SizedBox(height: 8),
                     Text(
                       "Ordered On: ${order.createdAt!.day.toString().padLeft(2, '0')}-${order.createdAt!.month.toString().padLeft(2, '0')}-${order.createdAt!.year}",
-                      style: const TextStyle(color: Colors.white38, fontSize: 13),
+                      style: TextStyle(color: _onBgFainter, fontSize: 13),
                     ),
                   ],
                 ],
@@ -1527,51 +1638,6 @@ Thank you for shopping with us! 🎉
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Builder(
-                        builder: (innerContext) => InkWell(
-                          onTap: () async {
-                            if (order.id != null) {
-                              await Clipboard.setData(
-                                ClipboardData(text: order.id.toString()),
-                              );
-                              if (innerContext.mounted) {
-                                ScaffoldMessenger.of(innerContext).showSnackBar(
-                                  const SnackBar(
-                                    content: Text("Order ID copied"),
-                                    duration: Duration(seconds: 1),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 6,
-                              horizontal: 4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  "Order ID: ${order.id}",
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.copy,
-                                  size: 13,
-                                  color: Colors.white38,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -1586,8 +1652,11 @@ Thank you for shopping with us! 🎉
   // ================= DELIVERY TRACKER (sequential progress fill + pulse) =================
   Widget _deliveryTracker() {
     final steps = ["Ordered", "Shipped", "Out for Delivery", "Delivered"];
+
     final raw = _statusStepIndex();
-    final activeIndex = raw <= 1 ? 0 : raw - 1; // collapse Ordered+Confirmed
+
+    // Confirmed/Processing = Ordered step
+    final activeIndex = raw <= 1 ? 0 : raw - 1;
 
     return glassCard(
       child: _StepProgressTracker(steps: steps, activeIndex: activeIndex),
@@ -1599,11 +1668,11 @@ Thank you for shopping with us! 🎉
   // the ONLY place the product's item id is available, since
   // order_model.CartItem itself has no id/itemId field.
   Widget _productCard(
-      BuildContext context,
-      String itemIdKey,
-      dynamic item,
-      String cSign,
-      ) {
+    BuildContext context,
+    String itemIdKey,
+    dynamic item,
+    String cSign,
+  ) {
     final image = imageUrl(item.photo);
     return glassCard(
       child: Column(
@@ -1625,8 +1694,8 @@ Thank you for shopping with us! 🎉
                       item.name ?? "Product",
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: _onBg,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1634,15 +1703,12 @@ Thank you for shopping with us! 🎉
                     const SizedBox(height: 6),
                     Text(
                       "Qty: ${item.qty ?? 1}",
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: _onBgMuted, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       "$cSign${item.price ?? 0}",
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: primaryCyan,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -1758,13 +1824,20 @@ Thank you for shopping with us! 🎉
       builder: (sheetContext) {
         return Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [darkBgMid, darkBgTop],
+              colors: Theme.of(context).brightness == Brightness.dark
+                  ? const [darkBgMid, darkBgTop]
+                  : const [Color(0xFFF8FCFB), Color(0xFFE5F5F2)],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white12
+                  : const Color(0xFFC8DFDC),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1776,23 +1849,23 @@ Thank you for shopping with us! 🎉
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 18),
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: _onBgFainter,
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
               Text(
                 "Get help with \"${item.name ?? 'this item'}\"",
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: _onBg,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 "Choose how you'd like to reach us.",
-                style: TextStyle(color: Colors.white60, fontSize: 12.5),
+                style: TextStyle(color: _onBgFaint, fontSize: 12.5),
               ),
               const SizedBox(height: 20),
               _FadeSlideUp(
@@ -1869,9 +1942,15 @@ Thank you for shopping with us! 🎉
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.06),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withOpacity(0.1)),
+          color: _isDark
+              ? Colors.white.withOpacity(.08)
+              : const Color(0xFFF8FCFB),
+          border: Border.all(
+            color: _isDark
+                ? Colors.white.withOpacity(0.1)
+                : const Color(0xFFC8DFDC),
+          ),
         ),
         child: Row(
           children: [
@@ -1880,10 +1959,10 @@ Thank you for shopping with us! 🎉
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                style: TextStyle(color: _onBg, fontSize: 13.5),
               ),
             ),
-            const Icon(Icons.chevron_right, color: Colors.white38, size: 18),
+            Icon(Icons.chevron_right, color: _onBgFainter, size: 18),
           ],
         ),
       ),
@@ -1905,7 +1984,7 @@ Thank you for shopping with us! 🎉
                 ],
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: primaryCyan,
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
@@ -1922,18 +2001,18 @@ Thank you for shopping with us! 🎉
   }
 
   Widget _summaryRow(
-      String label,
-      String value, {
-        bool bold = false,
-        Color? valueColor,
-      }) {
+    String label,
+    String value, {
+    bool bold = false,
+    Color? valueColor,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           label,
           style: TextStyle(
-            color: Colors.white70,
+            color: _onBgMuted,
             fontSize: bold ? 16 : 14,
             fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),
@@ -1941,7 +2020,7 @@ Thank you for shopping with us! 🎉
         Text(
           value,
           style: TextStyle(
-            color: valueColor ?? Colors.white,
+            color: valueColor ?? _onBg,
             fontSize: bold ? 22 : 14,
             fontWeight: bold ? FontWeight.bold : FontWeight.w600,
           ),
@@ -1956,14 +2035,22 @@ Thank you for shopping with us! 🎉
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(.07),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withOpacity(.12)),
+        color: _isDark
+            ? Colors.white.withOpacity(.07)
+            : const Color(0xFFF8FCFB),
+        border: Border.all(
+          color: _isDark
+              ? Colors.white.withOpacity(.12)
+              : const Color(0xFFC8DFDC),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: _isDark
+                ? Colors.black.withOpacity(0.18)
+                : const Color(0x180B4F4A),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -1972,20 +2059,20 @@ Thank you for shopping with us! 🎉
   }
 
   Widget networkImage(
-      String url, {
-        double? height,
-        double? width,
-        double borderRadius = 14,
-      }) {
+    String url, {
+    double? height,
+    double? width,
+    double borderRadius = 14,
+  }) {
     Widget placeholder({IconData icon = Icons.broken_image_outlined}) {
       return Container(
         height: height,
         width: width,
         decoration: BoxDecoration(
-          color: Colors.white10,
+          color: _isDark ? Colors.white12 : const Color(0xFFE3F1EF),
           borderRadius: BorderRadius.circular(borderRadius),
         ),
-        child: Center(child: Icon(icon, color: Colors.white54, size: 30)),
+        child: Center(child: Icon(icon, color: _onBgFaint, size: 30)),
       );
     }
 
@@ -2005,7 +2092,7 @@ Thank you for shopping with us! 🎉
           return SizedBox(
             height: height,
             width: width,
-            child: const Center(
+            child: Center(
               child: SizedBox(
                 width: 22,
                 height: 22,
@@ -2175,119 +2262,108 @@ class _FadeSlideUpState extends State<_FadeSlideUp>
   }
 }
 
-/// ================= DELIVERY TRACKER — SEQUENTIAL PROGRESS FILL =================
-/// Animates the "Ordered → Shipped → Out for Delivery → Delivered" row so
-/// the connecting line fills and each reached step's circle pops in, one
-/// after another, up to `activeIndex`. The currently-active step pulses.
-class _StepProgressTracker extends StatefulWidget {
+/// ================= DELIVERY TRACKER =================
+/// Amazon / Flipkart style order tracking
+class _StepProgressTracker extends StatelessWidget {
   final List<String> steps;
   final int activeIndex;
 
   const _StepProgressTracker({required this.steps, required this.activeIndex});
 
   @override
-  State<_StepProgressTracker> createState() => _StepProgressTrackerState();
-}
-
-class _StepProgressTrackerState extends State<_StepProgressTracker>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: 600 + widget.activeIndex * 260),
-    )..forward();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final total = widget.steps.length;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = Curves.easeOutCubic.transform(_controller.value);
-        // Progress expressed in "step units" — e.g. 1.6 means step 1 is
-        // fully reached and step 2 is 60% of the way to being reached.
-        final filled = t * widget.activeIndex;
+    final inactiveCircle = isDark
+        ? const Color(0xFFB7C9C9)
+        : const Color(0xFFB7C9C9);
 
-        return Row(
-          children: List.generate(total, (i) {
-            final isLast = i == total - 1;
-            final canReach = i <= widget.activeIndex;
-            final circleT = canReach ? (filled - i + 1).clamp(0.0, 1.0) : 0.0;
-            final barT = (i < widget.activeIndex)
-                ? (filled - i).clamp(0.0, 1.0)
-                : 0.0;
-            final reached = canReach && circleT > 0.55;
+    final inactiveLine = isDark
+        ? const Color(0xFFB7C9C9)
+        : const Color(0xFFB7C9C9);
 
-            Widget circle = Transform.scale(
-              scale: canReach ? (0.6 + 0.4 * circleT) : 1.0,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: reached
-                      ? OrderDetailScreen.primaryCyan
-                      : Colors.white24,
-                ),
-                child: Icon(
-                  reached ? Icons.check : Icons.circle,
-                  size: reached ? 14 : 6,
-                  color: reached ? Colors.black : Colors.white70,
-                ),
-              ),
-            );
+    final activeColor = OrderDetailScreen.primaryCyan;
 
-            // Pulse only the current (latest reached) step.
-            if (i == widget.activeIndex && reached) {
-              circle = _PulseIcon(child: circle);
-            }
+    return SizedBox(
+      width: double.infinity,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: List.generate(steps.length, (index) {
+          final bool reached = index <= activeIndex;
+          final bool isLast = index == steps.length - 1;
 
-            return Expanded(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      circle,
-                      if (!isLast)
-                        Expanded(
-                          child: Container(
-                            height: 3,
-                            color: Color.lerp(
-                              Colors.white24,
-                              OrderDetailScreen.primaryCyan,
-                              barT,
-                            ),
-                          ),
+          return Expanded(
+            child: Column(
+              children: [
+                /// ===== CIRCLE + CONNECTING LINE =====
+                Row(
+                  children: [
+                    /// Circle
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: reached ? activeColor : inactiveCircle,
+                      ),
+                      child: Center(
+                        child: reached
+                            ? Icon(
+                                Icons.check,
+                                size: 14,
+                                color: isDark ? Colors.black : Colors.white,
+                              )
+                            : Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF6F8585),
+                                ),
+                              ),
+                      ),
+                    ),
+
+                    /// Connecting line
+                    if (!isLast)
+                      Expanded(
+                        child: Container(
+                          height: 3,
+                          margin: const EdgeInsets.only(left: 2),
+                          color: index < activeIndex
+                              ? activeColor
+                              : inactiveLine,
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.steps[i],
+                      ),
+                  ],
+                ),
+
+                const SizedBox(height: 7),
+
+                /// ===== STEP LABEL =====
+                SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    steps[index],
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10.5,
-                      fontWeight: reached ? FontWeight.w700 : FontWeight.w400,
-                      color: reached ? Colors.white : Colors.white38,
+                      fontWeight: reached ? FontWeight.w600 : FontWeight.w400,
+                      color: reached
+                          ? (isDark ? Colors.white : const Color(0xFF16343A))
+                          : (isDark ? Colors.white54 : const Color(0xFF6B8585)),
                     ),
                   ),
-                ],
-              ),
-            );
-          }),
-        );
-      },
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
     );
   }
 }
@@ -2340,11 +2416,18 @@ class _BuyItAgainButtonState extends State<_BuyItAgainButton> {
   Widget build(BuildContext context) {
     final isBusy = _state != _BuyAgainState.idle;
     final isAdded = _state == _BuyAgainState.added;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final normalColor = isDark ? Colors.white : const Color(0xFF0B2530);
 
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
-        foregroundColor: isAdded ? Colors.greenAccent : Colors.white,
-        side: BorderSide(color: isAdded ? Colors.greenAccent : Colors.white24),
+        foregroundColor: isAdded ? Colors.greenAccent : normalColor,
+        side: BorderSide(
+          color: isAdded
+              ? Colors.greenAccent
+              : (isDark ? Colors.white24 : const Color(0xFFB8D5D1)),
+        ),
         padding: const EdgeInsets.symmetric(vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
@@ -2420,11 +2503,18 @@ class _GetHelpButtonState extends State<_GetHelpButton> {
   Widget build(BuildContext context) {
     final isBusy = _state != _GetHelpState.idle;
     final isOpened = _state == _GetHelpState.opened;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final normalColor = isDark ? Colors.white : const Color(0xFF0B2530);
 
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
-        foregroundColor: isOpened ? Colors.greenAccent : Colors.white,
-        side: BorderSide(color: isOpened ? Colors.greenAccent : Colors.white24),
+        foregroundColor: isOpened ? Colors.greenAccent : normalColor,
+        side: BorderSide(
+          color: isOpened
+              ? Colors.greenAccent
+              : (isDark ? Colors.white24 : const Color(0xFFB8D5D1)),
+        ),
         padding: const EdgeInsets.symmetric(vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
@@ -2493,7 +2583,7 @@ class _DownloadInvoiceButtonState extends State<_DownloadInvoiceButton>
       if (!mounted) return;
 
       setState(() => _state = _InvoiceState.ready);
-      await Future.delayed(const Duration(milliseconds: 900));
+      await Future.delayed(const Duration(milliseconds: 300));
       if (!mounted) return;
 
       setState(() => _state = _InvoiceState.idle);
@@ -2521,37 +2611,64 @@ class _DownloadInvoiceButtonState extends State<_DownloadInvoiceButton>
   Widget build(BuildContext context) {
     final isReady = _state == _InvoiceState.ready;
     final isBusy = _state != _InvoiceState.idle;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final activeColor = isReady
         ? Colors.greenAccent
         : OrderDetailScreen.primaryCyan;
 
     return ElevatedButton.icon(
       style: ElevatedButton.styleFrom(
-        backgroundColor: activeColor.withOpacity(0.15),
-        foregroundColor: activeColor,
+        backgroundColor: isReady
+            ? Colors.greenAccent.withOpacity(0.18)
+            : isDark
+            ? activeColor.withOpacity(0.15)
+            : const Color(0xFFE8F6F3),
+
+        foregroundColor: isReady
+            ? Colors.green
+            : isDark
+            ? activeColor
+            : const Color(0xFF00BFAE),
+
         minimumSize: const Size(double.infinity, 48),
+
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: activeColor, width: 1),
+          side: BorderSide(
+            color: isReady
+                ? Colors.greenAccent
+                : isDark
+                ? activeColor
+                : const Color(0xFF00CDBB),
+            width: 1,
+          ),
         ),
+
         elevation: 0,
       ),
+
       icon: isReady
           ? const Icon(Icons.check_circle)
           : RotationTransition(
-        turns: _rotationController,
-        child: const Icon(Icons.picture_as_pdf_rounded),
-      ),
+              turns: _rotationController,
+              child: const Icon(Icons.picture_as_pdf_rounded),
+            ),
+
       label: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
-        transitionBuilder: (child, animation) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionBuilder: (child, animation) {
+          return FadeTransition(opacity: animation, child: child);
+        },
         child: Text(
           _label,
           key: ValueKey<String>(_label),
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
         ),
       ),
+
       onPressed: isBusy ? null : _handleTap,
     );
   }

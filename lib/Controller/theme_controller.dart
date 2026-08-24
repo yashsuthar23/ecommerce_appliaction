@@ -26,9 +26,9 @@ class ThemeController extends GetxController {
   static const List<AccentOption> accentOptions = [
     AccentOption('Teal', AppColors.primary), // app's original default
     AccentOption('Blue', Color(0xFF2F80ED)),
-    AccentOption('Purple', Color(0xFF8B5CF6)),
+    //AccentOption('Purple', Color(0xFF8B5CF6)),
     AccentOption('Orange', Color(0xFFF2994A)),
-    AccentOption('Pink', Color(0xFFEC4899)),
+    //AccentOption('Pink', Color(0xFFEC4899)),
     AccentOption('Green', Color(0xFF22C55E)),
     AccentOption('Red', Color(0xFFE53935)),
   ];

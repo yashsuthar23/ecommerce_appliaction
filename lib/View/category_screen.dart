@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../Controller/flash_sale_controller.dart';
+import '../Controller/notification_controller.dart';
 import '../Model/product_model.dart';
 import 'address_screen.dart';
 import 'all_categories_screen.dart';
@@ -42,16 +43,16 @@ import '../controller/category_controller.dart';
 import '../controller/product_controller.dart';
 import '../Controller/profile_controller.dart';
 
-
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+
 class MenClothingScreen extends StatelessWidget {
   const MenClothingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
     body: Center(
-      child: Text("Men Clothing", style: TextStyle(color: Colors.white)),
+      child: Text('cat_men_clothes'.tr, style: TextStyle(color: Colors.white)),
     ),
   );
 }
@@ -60,9 +61,9 @@ class WebThemesScreen extends StatelessWidget {
   const WebThemesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
     body: Center(
-      child: Text("Web Themes", style: TextStyle(color: Colors.white)),
+      child: Text('cat_web_themes'.tr, style: TextStyle(color: Colors.white)),
     ),
   );
 }
@@ -71,9 +72,12 @@ class HomeGardenScreen extends StatelessWidget {
   const HomeGardenScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
     body: Center(
-      child: Text("Home & Garden", style: TextStyle(color: Colors.white)),
+      child: Text(
+        'home_garden_category'.tr,
+        style: TextStyle(color: Colors.white),
+      ),
     ),
   );
 }
@@ -113,10 +117,7 @@ class _CategoryScreenState extends State<CategoryScreen>
   // the dark navy palette (0xFF0B2734 / 0xFF0F2E3B) no matter the theme,
   // which is why switching to light theme left the top bar light but
   // everything below it still dark. They now flip along with _isDark.
-  List<Color> _surfaceGradient = const [
-    Color(0xFF0B2734),
-    Color(0xFF0B2734),
-  ];
+  List<Color> _surfaceGradient = const [Color(0xFF0B2734), Color(0xFF0B2734)];
   Color _surfaceSolid = const Color(0xFF0F2E3B);
   Color _navBg = const Color(0xFF0B2734);
 
@@ -174,10 +175,7 @@ class _CategoryScreenState extends State<CategoryScreen>
         Color(0xFFE3F5F2),
         Color(0xFFD7EFEA),
       ];
-      _surfaceGradient = [
-        Colors.white,
-        const Color(0xFFF3FBF9),
-      ];
+      _surfaceGradient = [Colors.white, const Color(0xFFF3FBF9)];
       _surfaceSolid = Colors.white;
       _navBg = Colors.white.withOpacity(0.92);
 
@@ -207,6 +205,8 @@ class _CategoryScreenState extends State<CategoryScreen>
   final BannerController bannerController = Get.put(BannerController());
   final CategoryController categoryController = Get.put(CategoryController());
   final ProductController productController = Get.put(ProductController());
+  final NotificationController notificationController =
+      Get.find<NotificationController>();
   final CartController cartController = Get.put(CartController());
   final FlashSaleController flashSaleController = Get.put(
     FlashSaleController(),
@@ -324,11 +324,11 @@ class _CategoryScreenState extends State<CategoryScreen>
     );
     _tabSlide = Tween<Offset>(begin: const Offset(0.04, 0), end: Offset.zero)
         .animate(
-      CurvedAnimation(
-        parent: _tabTransitionController,
-        curve: Curves.easeOutCubic,
-      ),
-    );
+          CurvedAnimation(
+            parent: _tabTransitionController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
     _tabTransitionController.forward();
   }
 
@@ -645,14 +645,9 @@ class _CategoryScreenState extends State<CategoryScreen>
                       decoration: BoxDecoration(
                         color: _cardBg,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: _cardBorder,
-                        ),
+                        border: Border.all(color: _cardBorder),
                       ),
-                      child: Icon(
-                        Icons.menu_rounded,
-                        color: _onBg,
-                      ),
+                      child: Icon(Icons.menu_rounded, color: _onBg),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -664,15 +659,12 @@ class _CategoryScreenState extends State<CategoryScreen>
                           userName.isEmpty
                               ? "Welcome Back 👋"
                               : (widget.isNewRegistration
-                              ? "Welcome, $userName 👋"
-                              : "Welcome Back, $userName 👋"),
+                                    ? "Welcome, $userName 👋"
+                                    : "Welcome Back, $userName 👋"),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _onBgMuted,
-                            fontSize: 13,
-                          ),
+                          style: TextStyle(color: _onBgMuted, fontSize: 13),
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -696,14 +688,39 @@ class _CategoryScreenState extends State<CategoryScreen>
                       decoration: BoxDecoration(
                         color: _cardBg,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: _cardBorder,
-                        ),
+                        border: Border.all(color: _cardBorder),
                       ),
-                      child: Icon(
-                        Icons.notifications_none_rounded,
-                        color: _onBg,
-                      ),
+                      child: Obx(() {
+                        final hasUnread =
+                            notificationController.unreadCount > 0;
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [
+                            Icon(
+                              Icons.notifications_none_rounded,
+                              color: _onBg,
+                            ),
+                            if (hasUnread)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  height: 10,
+                                  width: 10,
+                                  decoration: BoxDecoration(
+                                    color: Colors.red,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: _cardBg,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      }),
                     ),
                   ),
                 ],
@@ -744,39 +761,39 @@ class _CategoryScreenState extends State<CategoryScreen>
                     // in full, same as Amazon/Flipkart.
                     _isAutoDetectingLocation
                         ? Row(
-                      children: [
-                        SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.6,
-                            color: _onBgMuted,
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          "Detecting location...",
-                          style: TextStyle(
-                            color: _onBgFaint,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    )
+                            children: [
+                              SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                  color: _onBgMuted,
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                "Detecting location...",
+                                style: TextStyle(
+                                  color: _onBgFaint,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          )
                         : Text(
-                      // deliveryLocation already carries the full
-                      // "Area, City, State – Pincode, Country" label
-                      // built in LocationHelper, shown here in full.
-                      deliveryLocation,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _onBg,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                      ),
-                    ),
+                            // deliveryLocation already carries the full
+                            // "Area, City, State – Pincode, Country" label
+                            // built in LocationHelper, shown here in full.
+                            deliveryLocation,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _onBg,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                            ),
+                          ),
                   ],
                 ),
               ),
@@ -840,10 +857,7 @@ class _CategoryScreenState extends State<CategoryScreen>
         return AspectRatio(
           aspectRatio: _bannerAspectRatio,
           child: Center(
-            child: Text(
-              "No Banner Found",
-              style: TextStyle(color: _onBg),
-            ),
+            child: Text("No Banner Found", style: TextStyle(color: _onBg)),
           ),
         );
       }
@@ -934,7 +948,7 @@ class _CategoryScreenState extends State<CategoryScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(
               sliders.length,
-                  (index) => AnimatedContainer(
+              (index) => AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 height: 8,
@@ -971,7 +985,10 @@ class _CategoryScreenState extends State<CategoryScreen>
           if (onTap != null)
             TextButton(
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
@@ -1063,11 +1080,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                   ),
                 ),
                 const SizedBox(width: 2),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: primary,
-                  size: 16,
-                ),
+                Icon(Icons.chevron_right_rounded, color: primary, size: 16),
               ],
             ),
           ),
@@ -1121,10 +1134,7 @@ class _CategoryScreenState extends State<CategoryScreen>
         return SizedBox(
           height: 95,
           child: Center(
-            child: Text(
-              "No Categories Found",
-              style: TextStyle(color: _onBg),
-            ),
+            child: Text("No Categories Found", style: TextStyle(color: _onBg)),
           ),
         );
       }
@@ -1206,7 +1216,7 @@ class _CategoryScreenState extends State<CategoryScreen>
           _cardSectionHeader(
             icon: Icons.bolt_rounded,
             iconColor: const Color(0xFFFF5252),
-            title: "Flash Sale",
+            title: 'flash_sale'.tr,
             // The timer chip's background is a fixed `Colors.redAccent`
             // regardless of theme, so its text must stay fixed white too —
             // using `_onBg` here made the countdown unreadable in light mode.
@@ -1217,7 +1227,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Obx(
-                    () => Text(
+                () => Text(
                   flashSaleController.formattedTime,
                   style: const TextStyle(
                     color: Colors.white,
@@ -1228,34 +1238,32 @@ class _CategoryScreenState extends State<CategoryScreen>
                 ),
               ),
             ),
-            actionLabel: "See All",
+            actionLabel: 'see_all'.tr,
             onAction: () => Get.to(() => const FlashSaleProductScreen()),
           ),
           SizedBox(
             height: 320,
             child: Obx(() {
               if (productController.isLoading.value) {
-                return Center(
-                  child: CircularProgressIndicator(color: primary),
-                );
+                return Center(child: CircularProgressIndicator(color: primary));
               }
               final flashProducts = productController.productList
                   .where(
                     (e) =>
-                e.isType?.toLowerCase() == "best" &&
-                    (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
-              )
+                        e.isType?.toLowerCase() == "best" &&
+                        (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
+                  )
                   .toList();
 
               final products = flashProducts.isNotEmpty
                   ? flashProducts.take(5).toList()
                   : productController.productList
-                  .where(
-                    (e) =>
-                (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
-              )
-                  .take(5)
-                  .toList();
+                        .where(
+                          (e) =>
+                              (e.previousPrice ?? 0) > (e.discountPrice ?? 0),
+                        )
+                        .take(5)
+                        .toList();
               return ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1365,17 +1373,15 @@ class _CategoryScreenState extends State<CategoryScreen>
           _cardSectionHeader(
             icon: Icons.favorite_rounded,
             iconColor: const Color(0xFFE91E63),
-            title: "Customer Favourites",
-            actionLabel: "View All",
+            title: 'customer_favourites'.tr,
+            actionLabel: 'view_all'.tr,
             onAction: () => Get.to(() => AllProductsScreen()),
           ),
           SizedBox(
             height: 320,
             child: Obx(() {
               if (productController.isLoading.value) {
-                return Center(
-                  child: CircularProgressIndicator(color: primary),
-                );
+                return Center(child: CircularProgressIndicator(color: primary));
               }
               final products = productController.productList.take(10).toList();
               return ListView.builder(
@@ -1402,17 +1408,15 @@ class _CategoryScreenState extends State<CategoryScreen>
           _cardSectionHeader(
             icon: Icons.local_fire_department_rounded,
             iconColor: const Color(0xFFFF9F43),
-            title: "Popular Products",
-            actionLabel: "View All",
+            title: 'popular_products'.tr,
+            actionLabel: 'view_all'.tr,
             onAction: () => Get.to(() => AllPopProduct()),
           ),
           SizedBox(
             height: 320,
             child: Obx(() {
               if (productController.isLoading.value) {
-                return Center(
-                  child: CircularProgressIndicator(color: primary),
-                );
+                return Center(child: CircularProgressIndicator(color: primary));
               }
               final products = productController.productList.reversed
                   .take(10)
@@ -1462,8 +1466,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                 _cardSectionHeader(
                   icon: Icons.history_rounded,
                   iconColor: primary,
-                  title: "Recently Viewed",
-                  actionLabel: "Clear",
+                  title: 'recently_viewed'.tr,
+                  actionLabel: 'clear'.tr,
                   onAction: _clearRecentlyViewed,
                 ),
                 SizedBox(
@@ -1690,7 +1694,7 @@ class _CategoryScreenState extends State<CategoryScreen>
                           text: TextSpan(
                             children: [
                               TextSpan(
-                                text: "\$${discountPrice.toStringAsFixed(0)}",   // ₹ ne $ ma badli didhu
+                                text: "\$${discountPrice.toStringAsFixed(0)}",
                                 style: TextStyle(
                                   color: _onBg,
                                   fontSize: 19,
@@ -1699,7 +1703,8 @@ class _CategoryScreenState extends State<CategoryScreen>
                               ),
                               if (previousPrice > discountPrice)
                                 TextSpan(
-                                  text: "  \$${previousPrice.toStringAsFixed(0)}",   // aa pan
+                                  text:
+                                      "  \$${previousPrice.toStringAsFixed(0)}",
                                   style: TextStyle(
                                     color: _onBgFainter,
                                     fontSize: 12,
@@ -1812,11 +1817,7 @@ class _CategoryScreenState extends State<CategoryScreen>
 
                 // ✨ Animated outer border
                 border: Border.all(
-                  color: Color.lerp(
-                    _cardBorder,
-                    primary.withOpacity(0.65),
-                    t,
-                  )!,
+                  color: Color.lerp(_cardBorder, primary.withOpacity(0.65), t)!,
                   width: 1.5,
                 ),
               ),
@@ -1873,54 +1874,54 @@ class _CategoryScreenState extends State<CategoryScreen>
               curve: Curves.easeOutBack,
               child: index == 2
                   ? Obx(() {
-                final count = cartController.totalCount.value;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    Icon(
-                      Icons.shopping_cart_rounded,
-                      color: isSelected ? primary : _onBgFaint,
-                      size: 24,
-                    ),
-                    if (count > 0)
-                      Positioned(
-                        right: -8,
-                        top: -8,
-                        child: _CartBadgePop(
-                          count: count,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(
-                              minWidth: 18,
-                              minHeight: 18,
-                            ),
-                            decoration: const BoxDecoration(
-                              color: Colors.red,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: Text(
-                                count.toString(),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
+                      final count = cartController.totalCount.value;
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            Icons.shopping_cart_rounded,
+                            color: isSelected ? primary : _onBgFaint,
+                            size: 24,
+                          ),
+                          if (count > 0)
+                            Positioned(
+                              right: -8,
+                              top: -8,
+                              child: _CartBadgePop(
+                                count: count,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 18,
+                                    minHeight: 18,
+                                  ),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.red,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      count.toString(),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              })
+                        ],
+                      );
+                    })
                   : Icon(
-                icon,
-                color: isSelected ? primary : _onBgFaint,
-                size: 24,
-              ),
+                      icon,
+                      color: isSelected ? primary : _onBgFaint,
+                      size: 24,
+                    ),
             ),
             if (isSelected) ...[
               const SizedBox(width: 6),
@@ -1953,32 +1954,32 @@ class _CategoryScreenState extends State<CategoryScreen>
       _drawerTile(
         Icons.home_outlined,
         "Home",
-            () => setState(() => selectedIndex = 0),
+        () => setState(() => selectedIndex = 0),
       ),
       _drawerTile(
         Icons.shopping_bag_outlined,
         "My Orders",
-            () => setState(() => selectedIndex = 3),
+        () => setState(() => selectedIndex = 3),
       ),
       _drawerTile(
         Icons.favorite_border_rounded,
         "Wishlist",
-            () => Get.to(() => WishlistScreen()),
+        () => Get.to(() => WishlistScreen()),
       ),
       _drawerTile(
         Icons.local_offer_outlined,
         "Offers",
-            () => Get.to(() => const OffersScreen()),
+        () => Get.to(() => const OffersScreen()),
       ),
       _drawerTile(
         Icons.location_on_outlined,
         "Addresses",
-            () => Get.to(() => AddressScreen()),
+        () => Get.to(() => AddressScreen()),
       ),
       _drawerTile(
         Icons.support_agent_rounded,
         "Customer Support",
-            () => Get.to(() => const CustomerSupportScreen()),
+        () => Get.to(() => const CustomerSupportScreen()),
       ),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16.0),
@@ -2008,7 +2009,7 @@ class _CategoryScreenState extends State<CategoryScreen>
               padding: EdgeInsets.zero,
               children: List.generate(
                 items.length,
-                    (i) => _FadeSlideRightIn(
+                (i) => _FadeSlideRightIn(
                   key: ValueKey('drawer-$_drawerOpenTick-$i'),
                   index: i,
                   child: items[i],
@@ -2021,7 +2022,6 @@ class _CategoryScreenState extends State<CategoryScreen>
     );
   }
 
-
   // Fixed (theme-independent) colors for drawer tiles. The drawer surface
   // itself is always dark (backgroundColor: darkBg above), so its text/
   // icons must always be light — using the theme-flipping _onBg/_onBgMuted
@@ -2031,11 +2031,11 @@ class _CategoryScreenState extends State<CategoryScreen>
   static const Color _drawerIcon = Colors.white70;
 
   Widget _drawerTile(
-      IconData icon,
-      String title,
-      VoidCallback onTap, {
-        Color? iconColor,
-      }) {
+    IconData icon,
+    String title,
+    VoidCallback onTap, {
+    Color? iconColor,
+  }) {
     return ListTile(
       leading: Icon(icon, color: iconColor ?? _drawerIcon),
       title: Text(
@@ -2312,17 +2312,17 @@ class LocationHelper {
   static String _cleanAdminName(String s) {
     return s
         .replaceAll(
-      RegExp(
-        // No leading \b here on purpose: Nominatim sometimes glues these
-        // suffixes straight onto the name with no space at all (e.g.
-        // "SabarmatiTaluka"), so a leading word-boundary check would
-        // never match. A trailing \b is kept since these always sit at
-        // the end of the name.
-        r'(Taluka|Tehsil|Tahsil|District|Mandal)\b',
-        caseSensitive: false,
-      ),
-      '',
-    )
+          RegExp(
+            // No leading \b here on purpose: Nominatim sometimes glues these
+            // suffixes straight onto the name with no space at all (e.g.
+            // "SabarmatiTaluka"), so a leading word-boundary check would
+            // never match. A trailing \b is kept since these always sit at
+            // the end of the name.
+            r'(Taluka|Tehsil|Tahsil|District|Mandal)\b',
+            caseSensitive: false,
+          ),
+          '',
+        )
         .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
   }
@@ -2511,7 +2511,7 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
     }
     _debounce = Timer(
       const Duration(milliseconds: 500),
-          () => _searchLocation(query),
+      () => _searchLocation(query),
     );
   }
 
@@ -2635,17 +2635,17 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
                   children: [
                     _isFetchingCurrent
                         ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: widget.primary,
-                      ),
-                    )
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: widget.primary,
+                            ),
+                          )
                         : Icon(
-                      Icons.my_location_rounded,
-                      color: widget.primary,
-                    ),
+                            Icons.my_location_rounded,
+                            color: widget.primary,
+                          ),
                     const SizedBox(width: 12),
                     Text(
                       _isFetchingCurrent
@@ -2719,21 +2719,21 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
               onChanged: _onSearchChanged,
               style: TextStyle(color: widget.textColor),
               decoration: InputDecoration(
-                hintText: "Search area, city or pincode",
+                hintText: 'search_area_city_pincode'.tr,
                 hintStyle: TextStyle(color: widget.textFaint),
                 prefixIcon: Icon(Icons.search, color: widget.textMuted),
                 suffixIcon: _isSearching
                     ? Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: widget.textMuted,
-                    ),
-                  ),
-                )
+                        padding: const EdgeInsets.all(14),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: widget.textMuted,
+                          ),
+                        ),
+                      )
                     : null,
                 filled: true,
                 fillColor: widget.fieldBg,
@@ -2851,25 +2851,25 @@ class UserDrawerHeader extends StatelessWidget {
                       height: 90,
                       child: photoUrl != null
                           ? Image.network(
-                        photoUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: primary.withOpacity(.2),
-                          child: Icon(
-                            Icons.person,
-                            size: 40,
-                            color: primary,
-                          ),
-                        ),
-                      )
+                              photoUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: primary.withOpacity(.2),
+                                child: Icon(
+                                  Icons.person,
+                                  size: 40,
+                                  color: primary,
+                                ),
+                              ),
+                            )
                           : Container(
-                        color: primary.withOpacity(.2),
-                        child: Icon(
-                          Icons.person,
-                          size: 40,
-                          color: primary,
-                        ),
-                      ),
+                              color: primary.withOpacity(.2),
+                              child: Icon(
+                                Icons.person,
+                                size: 40,
+                                color: primary,
+                              ),
+                            ),
                     ),
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pdf/pdf.dart';
@@ -15,6 +16,7 @@ import 'cart_screen.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+
 class OrderDetailScreen extends StatelessWidget {
   final Datum order;
   final int displayOrderNumber;
@@ -89,9 +91,33 @@ class OrderDetailScreen extends StatelessWidget {
 
   double getShippingFee() => (order.shipping?.price ?? 0).toDouble();
 
+  // Recomputes the "qty >= 3 → 8% off" bulk discount straight from this
+  // order's line items — the same rule CartController.bulkDiscount and the
+  // Cart screen use. Needed because the backend doesn't always persist/
+  // return the bulk discount that was applied at checkout (order.discount
+  // can come back null/0 even when the order clearly qualified), which
+  // made this screen silently drop it from Bill Details.
+  double getBulkDiscount() {
+    double total = 0;
+    order.cart?.items.forEach((key, item) {
+      final qty = item.qty ?? 1;
+      if (qty >= 3) {
+        total += (item.price ?? 0) * qty * 0.08;
+      }
+    });
+    return total;
+  }
+
   double getDiscount() {
-    if (order.discount == null || order.discount!.isEmpty) return 0;
-    return double.tryParse(order.discount!) ?? 0;
+    final serverDiscount = (order.discount == null || order.discount!.isEmpty)
+        ? 0.0
+        : (double.tryParse(order.discount!) ?? 0.0);
+    final bulk = getBulkDiscount();
+    // Use whichever is larger: normally the server's stored discount already
+    // includes the bulk portion (plus any coupon), but when it comes back
+    // short (or missing) we fall back to the recomputed bulk discount so it
+    // still shows up correctly here.
+    return serverDiscount > bulk ? serverDiscount : bulk;
   }
 
   /// PaymentScreen never charges tax — keep this in sync with
@@ -226,12 +252,18 @@ class OrderDetailScreen extends StatelessWidget {
 
   Future<void> _downloadOrderPDF(BuildContext context) async {
     try {
+      // ============================================================
+      // 1. LOAD PDF FONTS
+      // ============================================================
       final regularData = await rootBundle.load(
         "assets/fonts/Roboto-Regular.ttf",
       );
+
       final boldData = await rootBundle.load("assets/fonts/Roboto-Bold.ttf");
+
       final regular = pw.Font.ttf(regularData);
       final bold = pw.Font.ttf(boldData);
+
       final pdf = pw.Document(
         theme: pw.ThemeData.withFont(
           base: regular,
@@ -241,33 +273,48 @@ class OrderDetailScreen extends StatelessWidget {
           fontFallback: [regular],
         ),
       );
+
+      // ============================================================
+      // 2. ORDER DATA
+      // ============================================================
       final productEntries = order.cart?.items.entries.toList() ?? [];
       final products = productEntries.map((e) => e.value).toList();
-      final cSign = order.currencySign ?? "₹";
+
+      final cSign = order.currencySign ?? "\$";
 
       final subtotal = getSubtotal();
       final shippingFee = getShippingFee();
       final discount = getDiscount();
       final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
-      final walletUsed = getWalletUsed(); // 🆕
-      final amountPaid = getAmountPaid(grandTotal, walletUsed); // 🆕
+
+      final walletUsed = getWalletUsed();
+      final amountPaid = getAmountPaid(grandTotal, walletUsed);
+
       final invoiceDate = order.createdAt ?? DateTime.now();
 
-      // ---- QR payload: item id, item name & qty, phone, address, total ----
+      // ============================================================
+      // 3. QR DATA
+      // ============================================================
       final itemsSummary = productEntries
           .map(
             (e) =>
-                "Item ID: ${e.key} | ${e.value.name ?? 'Item'} x${e.value.qty ?? 1}",
+                "Item ID: ${e.key} | "
+                "${e.value.name ?? 'Item'} "
+                "x${e.value.qty ?? 1}",
           )
           .join("\n");
+
       final shipName =
-          "${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}"
+          "${order.shippingInfo?.shipFirstName ?? ""} "
+                  "${order.shippingInfo?.shipLastName ?? ""}"
               .trim();
+
       final shipAddress = [
         order.shippingInfo?.shipAddress1,
         order.shippingInfo?.shipCity,
         order.shippingInfo?.shipCountry,
       ].where((e) => (e ?? "").trim().isNotEmpty).join(", ");
+
       final qrData =
           """
 Order ID: ${order.id}
@@ -279,33 +326,51 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
 """
               .trim();
 
-      // ---- Brand palette (matches the reference invoice) ----
+      // ============================================================
+      // 4. COLORS
+      // ============================================================
       const navy = PdfColor.fromInt(0xFF12213C);
       const orange = PdfColor.fromInt(0xFFFF8C00);
       const grey700 = PdfColor.fromInt(0xFF555555);
       const grey500 = PdfColor.fromInt(0xFF8A8A8A);
       const lightBg = PdfColor.fromInt(0xFFF7F6F3);
+
       final borderColor = PdfColors.grey300;
       final headerBg = PdfColors.grey100;
 
-      // ---- Pre-fetch product thumbnails so they can be embedded ----
+      // ============================================================
+      // 5. PRODUCT IMAGES
+      // ============================================================
       final Map<String, pw.MemoryImage> productImages = {};
+
       for (final item in products) {
         final url = imageUrl(item.photo);
-        if (url.isEmpty || productImages.containsKey(url)) continue;
-        try {
-          final res = await http
-              .get(Uri.parse(url))
-              .timeout(const Duration(seconds: 2));
 
-          if (res.statusCode == 200) {
-            productImages[url] = pw.MemoryImage(res.bodyBytes);
+        if (url.isEmpty || productImages.containsKey(url)) {
+          continue;
+        }
+
+        try {
+          final response = await http
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 5));
+
+          if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+            productImages[url] = pw.MemoryImage(response.bodyBytes);
           }
-        } catch (_) {}
+        } catch (_) {
+          // Image failure should not stop PDF generation.
+        }
       }
 
-      String fmtDate(DateTime d) =>
-          "${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}";
+      // ============================================================
+      // 6. HELPER FUNCTIONS
+      // ============================================================
+      String fmtDate(DateTime d) {
+        return "${d.day.toString().padLeft(2, '0')}-"
+            "${d.month.toString().padLeft(2, '0')}-"
+            "${d.year}";
+      }
 
       pw.Widget kv(String label, String value, {PdfColor? valueColor}) {
         return pw.Padding(
@@ -371,679 +436,756 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
 
       final invoiceNumber = "EMN/INV/${invoiceDate.year}/${order.id}";
 
+      // ============================================================
+      // 7. CREATE PDF
+      // ============================================================
       pdf.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(24),
-          build: (pw.Context context) => [
-            // ===== HEADER =====
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  "eMartnew",
-                  style: pw.TextStyle(
-                    fontSize: 24,
-                    fontWeight: pw.FontWeight.bold,
-                    color: navy,
-                  ),
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      "Tax Invoice / Bill of Supply",
-                      style: pw.TextStyle(
-                        fontWeight: pw.FontWeight.bold,
-                        fontSize: 14,
-                        color: navy,
-                      ),
-                    ),
-                    pw.SizedBox(height: 2),
-                    pw.Text(
-                      "(Original for Recipient)",
-                      style: pw.TextStyle(fontSize: 9, color: grey500),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 6),
-            pw.Divider(thickness: 1.2, color: navy),
-            pw.SizedBox(height: 12),
-
-            /// ===== SOLD BY / INVOICE META / QR =====
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Expanded(
-                  flex: 4,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        "Sold By :",
-                        style: pw.TextStyle(
-                          fontWeight: pw.FontWeight.bold,
-                          fontSize: 10,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "eMartnew Pvt Ltd",
-                        style: pw.TextStyle(
-                          fontSize: 9,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.Text(
-                        "Ahmedabad, Gujarat, India - 380001",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "GSTIN: 24ABCDE1234F1Z5",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                      pw.Text(
-                        "PAN: ABCDE1234F",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                      pw.Text(
-                        "CIN: U72900GJ2020PTC123456",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                      pw.Text(
-                        "Email: support@emartnew.com",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                      pw.Text(
-                        "Customer Care: +91 95108 90837",
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                    ],
-                  ),
-                ),
-                pw.SizedBox(width: 12),
-                pw.Expanded(
-                  flex: 4,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      kv("Invoice Number", invoiceNumber),
-                      kv("Order Number", "${order.id}"),
-                      kv("Invoice Date", fmtDate(invoiceDate)),
-                      kv("Order Date", fmtDate(invoiceDate)),
-                      kv(
-                        "Payment Method",
-                        (order.paymentMethod ?? "N/A").toUpperCase(),
-                      ),
-                      kv(
-                        "Payment Status",
-                        order.paymentStatus ?? "Pending",
-                        valueColor:
-                            (order.paymentStatus?.toLowerCase() == "paid")
-                            ? PdfColors.green700
-                            : PdfColors.orange700,
-                      ),
-                    ],
-                  ),
-                ),
-                pw.SizedBox(width: 12),
-                pw.Column(
-                  children: [
-                    pw.Container(
-                      padding: const pw.EdgeInsets.all(6),
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(color: borderColor),
-                      ),
-                      child: pw.BarcodeWidget(
-                        barcode: pw.Barcode.qrCode(),
-                        data: qrData,
-                        width: 60,
-                        height: 60,
-                      ),
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      "Scan for Support",
-                      style: pw.TextStyle(fontSize: 7),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 14),
-
-            /// ===== BILLING / SHIPPING ADDRESS PANEL =====
-            pw.Container(
-              width: double.infinity,
-              padding: const pw.EdgeInsets.all(14),
-              decoration: pw.BoxDecoration(
-                color: lightBg,
-                border: pw.Border.all(color: borderColor),
-                borderRadius: pw.BorderRadius.circular(6),
-              ),
-              child: pw.Row(
+          build: (pw.Context context) {
+            return [
+              // ======================================================
+              // HEADER
+              // ======================================================
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Expanded(
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          "Billing Address",
-                          style: pw.TextStyle(
-                            fontWeight: pw.FontWeight.bold,
-                            fontSize: 10,
-                            color: orange,
-                          ),
-                        ),
-                        pw.SizedBox(height: 6),
-                        pw.Text(
-                          "${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}"
-                              .trim(),
-                          style: pw.TextStyle(fontSize: 9),
-                        ),
-                        pw.Text(
-                          order.shippingInfo?.shipAddress1 ?? "",
-                          style: pw.TextStyle(fontSize: 9),
-                        ),
-                        pw.Text(
-                          "${order.shippingInfo?.shipCity ?? ""}, ${order.shippingInfo?.shipCountry ?? ""}",
-                          style: pw.TextStyle(fontSize: 9),
-                        ),
-                        if (order.shippingInfo?.shipPhone != null)
-                          pw.Text(
-                            "Phone: ${order.shippingInfo!.shipPhone!}",
-                            style: pw.TextStyle(fontSize: 9),
-                          ),
-                      ],
+                  pw.Text(
+                    "eMartnew",
+                    style: pw.TextStyle(
+                      fontSize: 24,
+                      fontWeight: pw.FontWeight.bold,
+                      color: navy,
                     ),
                   ),
-                  pw.SizedBox(width: 20),
-                  pw.Expanded(
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          "Shipping Address",
-                          style: pw.TextStyle(
-                            fontWeight: pw.FontWeight.bold,
-                            fontSize: 10,
-                            color: orange,
-                          ),
-                        ),
-                        pw.SizedBox(height: 6),
-                        pw.Text(
-                          "${order.shippingInfo?.shipFirstName ?? ""} ${order.shippingInfo?.shipLastName ?? ""}"
-                              .trim(),
-                          style: pw.TextStyle(fontSize: 9),
-                        ),
-                        pw.Text(
-                          order.shippingInfo?.shipAddress1 ?? "",
-                          style: pw.TextStyle(fontSize: 9),
-                        ),
-                        pw.Text(
-                          "${order.shippingInfo?.shipCity ?? ""}, ${order.shippingInfo?.shipCountry ?? ""}",
-                          style: pw.TextStyle(fontSize: 9),
-                        ),
-                        if (order.shippingInfo?.shipPhone != null)
-                          pw.Text(
-                            "Phone: ${order.shippingInfo!.shipPhone!}",
-                            style: pw.TextStyle(fontSize: 9),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            pw.SizedBox(height: 14),
-
-            /// ===== ITEMS TABLE (with thumbnails) =====
-            pw.Table(
-              border: pw.TableBorder.all(color: borderColor, width: 0.7),
-              columnWidths: {
-                0: const pw.FlexColumnWidth(0.5),
-                1: const pw.FlexColumnWidth(4.2),
-                2: const pw.FlexColumnWidth(1.1),
-                3: const pw.FlexColumnWidth(0.7),
-                4: const pw.FlexColumnWidth(1.3),
-              },
-              children: [
-                pw.TableRow(
-                  decoration: pw.BoxDecoration(color: headerBg),
-                  children: [
-                    cell("Sl.No", bold: true),
-                    cell("Item Description", bold: true),
-                    cell(
-                      "Unit Price\n($cSign)",
-                      bold: true,
-                      align: pw.TextAlign.right,
-                    ),
-                    cell("Qty", bold: true, align: pw.TextAlign.center),
-                    cell(
-                      "Total Amount\n($cSign)",
-                      bold: true,
-                      align: pw.TextAlign.right,
-                    ),
-                  ],
-                ),
-                ...products.asMap().entries.map((entry) {
-                  final i = entry.key + 1;
-                  final item = entry.value;
-                  final lineTotal = (item.price ?? 0) * (item.qty ?? 1);
-                  final img = null;
-
-                  return pw.TableRow(
-                    children: [
-                      cell("$i"),
-                      pw.Padding(
-                        padding: const pw.EdgeInsets.all(6),
-                        child: pw.Row(
-                          crossAxisAlignment: pw.CrossAxisAlignment.start,
-                          children: [
-                            pw.Container(
-                              width: 34,
-                              height: 34,
-                              decoration: pw.BoxDecoration(
-                                border: pw.Border.all(color: borderColor),
-                                borderRadius: pw.BorderRadius.circular(4),
-                              ),
-                              child: img != null
-                                  ? pw.ClipRRect(
-                                      horizontalRadius: 4,
-                                      verticalRadius: 4,
-                                      child: pw.Image(
-                                        img,
-                                        fit: pw.BoxFit.cover,
-                                      ),
-                                    )
-                                  : pw.Center(
-                                      child: pw.Text(
-                                        "N/A",
-                                        style: pw.TextStyle(fontSize: 6),
-                                      ),
-                                    ),
-                            ),
-                            pw.SizedBox(width: 6),
-                            pw.Expanded(
-                              child: pw.Text(
-                                item.name ?? "Item",
-                                style: pw.TextStyle(fontSize: 9),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      cell(
-                        (item.price ?? 0).toStringAsFixed(2),
-                        align: pw.TextAlign.right,
-                      ),
-                      cell("${item.qty ?? 1}", align: pw.TextAlign.center),
-                      cell(
-                        lineTotal.toStringAsFixed(2),
-                        align: pw.TextAlign.right,
-                      ),
-                    ],
-                  );
-                }),
-              ],
-            ),
-            pw.SizedBox(height: 14),
-
-            /// ===== TOTALS =====
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Expanded(
-                  flex: 6,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
-                        "Amount in Words:",
+                        "Tax Invoice / Bill of Supply",
                         style: pw.TextStyle(
                           fontWeight: pw.FontWeight.bold,
-                          fontSize: 9,
-                          color: orange,
+                          fontSize: 14,
+                          color: navy,
                         ),
                       ),
                       pw.SizedBox(height: 2),
                       pw.Text(
-                        // 🆕 Words match whichever figure is actually shown
-                        // as the bottom-line total (Amount Paid if wallet
-                        // was used, otherwise Grand Total).
-                        "${_numberToWords((walletUsed > 0 ? amountPaid : grandTotal).round())} Only",
-                        style: pw.TextStyle(
-                          fontWeight: pw.FontWeight.bold,
-                          fontSize: 9,
-                        ),
+                        "(Original for Recipient)",
+                        style: pw.TextStyle(fontSize: 9, color: grey500),
                       ),
                     ],
                   ),
-                ),
-                pw.SizedBox(width: 16),
-                pw.Expanded(
-                  flex: 5,
-                  child: pw.Container(
-                    padding: const pw.EdgeInsets.all(12),
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: borderColor),
-                      borderRadius: pw.BorderRadius.circular(6),
-                    ),
+                ],
+              ),
+
+              pw.SizedBox(height: 6),
+
+              pw.Divider(thickness: 1.2, color: navy),
+
+              pw.SizedBox(height: 12),
+
+              // ======================================================
+              // SOLD BY / INVOICE META / QR
+              // ======================================================
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    flex: 4,
                     child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
-                        pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          children: [
-                            pw.Text(
-                              "Subtotal",
-                              style: pw.TextStyle(fontSize: 9),
-                            ),
-                            pw.Text(
-                              "$cSign${subtotal.toStringAsFixed(2)}",
-                              style: pw.TextStyle(fontSize: 9),
-                            ),
-                          ],
+                        pw.Text(
+                          "Sold By :",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 10,
+                          ),
                         ),
                         pw.SizedBox(height: 4),
-                        pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          children: [
-                            pw.Text(
-                              "Discount",
-                              style: pw.TextStyle(fontSize: 9),
-                            ),
-                            pw.Text(
-                              discount > 0
-                                  ? "-$cSign${discount.toStringAsFixed(2)}"
-                                  : "$cSign${discount.toStringAsFixed(2)}",
-                              style: pw.TextStyle(fontSize: 9),
-                            ),
-                          ],
+                        pw.Text(
+                          "eMartnew Pvt Ltd",
+                          style: pw.TextStyle(
+                            fontSize: 9,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.Text(
+                          "Ahmedabad, Gujarat, India - 380001",
+                          style: pw.TextStyle(fontSize: 9),
                         ),
                         pw.SizedBox(height: 4),
-                        pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          children: [
-                            pw.Text(
-                              "Shipping Charges",
-                              style: pw.TextStyle(fontSize: 9),
-                            ),
-                            pw.Text(
-                              shippingFee == 0
-                                  ? "FREE"
-                                  : "$cSign${shippingFee.toStringAsFixed(2)}",
-                              style: pw.TextStyle(fontSize: 9),
-                            ),
-                          ],
+                        pw.Text(
+                          "GSTIN: 24ABCDE1234F1Z5",
+                          style: pw.TextStyle(fontSize: 9),
                         ),
-                        // 🆕 Wallet Used row — only present when wallet was
-                        // applied to this order.
-                        if (walletUsed > 0) ...[
-                          pw.SizedBox(height: 4),
+                        pw.Text(
+                          "PAN: ABCDE1234F",
+                          style: pw.TextStyle(fontSize: 9),
+                        ),
+                        pw.Text(
+                          "CIN: U72900GJ2020PTC123456",
+                          style: pw.TextStyle(fontSize: 9),
+                        ),
+                        pw.Text(
+                          "Email: support@emartnew.com",
+                          style: pw.TextStyle(fontSize: 9),
+                        ),
+                        pw.Text(
+                          "Customer Care: +91 95108 90837",
+                          style: pw.TextStyle(fontSize: 9),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  pw.SizedBox(width: 12),
+
+                  pw.Expanded(
+                    flex: 4,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        kv("Invoice Number", invoiceNumber),
+                        kv("Order Number", "${order.id}"),
+                        kv("Invoice Date", fmtDate(invoiceDate)),
+                        kv("Order Date", fmtDate(invoiceDate)),
+                        kv(
+                          "Payment Method",
+                          (order.paymentMethod ?? "N/A").toUpperCase(),
+                        ),
+                        kv(
+                          "Payment Status",
+                          order.paymentStatus ?? "Pending",
+                          valueColor:
+                              order.paymentStatus?.toLowerCase() == "paid"
+                              ? PdfColors.green700
+                              : PdfColors.orange700,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  pw.SizedBox(width: 12),
+
+                  pw.Column(
+                    children: [
+                      pw.Container(
+                        padding: const pw.EdgeInsets.all(6),
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(color: borderColor),
+                        ),
+                        child: pw.BarcodeWidget(
+                          barcode: pw.Barcode.qrCode(),
+                          data: qrData,
+                          width: 60,
+                          height: 60,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        "Scan for Support",
+                        style: pw.TextStyle(fontSize: 7),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              pw.SizedBox(height: 14),
+
+              // ======================================================
+              // BILLING / SHIPPING
+              // ======================================================
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.all(14),
+                decoration: pw.BoxDecoration(
+                  color: lightBg,
+                  border: pw.Border.all(color: borderColor),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            "Billing Address",
+                            style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 10,
+                              color: orange,
+                            ),
+                          ),
+                          pw.SizedBox(height: 6),
+                          pw.Text(shipName, style: pw.TextStyle(fontSize: 9)),
+                          pw.Text(
+                            order.shippingInfo?.shipAddress1 ?? "",
+                            style: pw.TextStyle(fontSize: 9),
+                          ),
+                          pw.Text(
+                            "${order.shippingInfo?.shipCity ?? ""}, "
+                            "${order.shippingInfo?.shipCountry ?? ""}",
+                            style: pw.TextStyle(fontSize: 9),
+                          ),
+                          if (order.shippingInfo?.shipPhone != null)
+                            pw.Text(
+                              "Phone: "
+                              "${order.shippingInfo!.shipPhone!}",
+                              style: pw.TextStyle(fontSize: 9),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    pw.SizedBox(width: 20),
+
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            "Shipping Address",
+                            style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 10,
+                              color: orange,
+                            ),
+                          ),
+                          pw.SizedBox(height: 6),
+                          pw.Text(shipName, style: pw.TextStyle(fontSize: 9)),
+                          pw.Text(
+                            order.shippingInfo?.shipAddress1 ?? "",
+                            style: pw.TextStyle(fontSize: 9),
+                          ),
+                          pw.Text(
+                            "${order.shippingInfo?.shipCity ?? ""}, "
+                            "${order.shippingInfo?.shipCountry ?? ""}",
+                            style: pw.TextStyle(fontSize: 9),
+                          ),
+                          if (order.shippingInfo?.shipPhone != null)
+                            pw.Text(
+                              "Phone: "
+                              "${order.shippingInfo!.shipPhone!}",
+                              style: pw.TextStyle(fontSize: 9),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              pw.SizedBox(height: 14),
+
+              // ======================================================
+              // ITEMS TABLE
+              // ======================================================
+              pw.Table(
+                border: pw.TableBorder.all(color: borderColor, width: 0.7),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(0.5),
+                  1: const pw.FlexColumnWidth(4.2),
+                  2: const pw.FlexColumnWidth(1.1),
+                  3: const pw.FlexColumnWidth(0.7),
+                  4: const pw.FlexColumnWidth(1.3),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: pw.BoxDecoration(color: headerBg),
+                    children: [
+                      cell("Sl.No", bold: true),
+                      cell("Item Description", bold: true),
+                      cell(
+                        "Unit Price\n($cSign)",
+                        bold: true,
+                        align: pw.TextAlign.right,
+                      ),
+                      cell("Qty", bold: true, align: pw.TextAlign.center),
+                      cell(
+                        "Total Amount\n($cSign)",
+                        bold: true,
+                        align: pw.TextAlign.right,
+                      ),
+                    ],
+                  ),
+
+                  ...products.asMap().entries.map((entry) {
+                    final i = entry.key + 1;
+                    final item = entry.value;
+
+                    final lineTotal = (item.price ?? 0) * (item.qty ?? 1);
+
+                    final imageKey = imageUrl(item.photo);
+
+                    final img = productImages[imageKey];
+
+                    return pw.TableRow(
+                      children: [
+                        cell("$i"),
+
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(6),
+                          child: pw.Row(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Container(
+                                width: 34,
+                                height: 34,
+                                decoration: pw.BoxDecoration(
+                                  border: pw.Border.all(color: borderColor),
+                                  borderRadius: pw.BorderRadius.circular(4),
+                                ),
+                                child: img != null
+                                    ? pw.ClipRRect(
+                                        horizontalRadius: 4,
+                                        verticalRadius: 4,
+                                        child: pw.Image(
+                                          img,
+                                          fit: pw.BoxFit.cover,
+                                        ),
+                                      )
+                                    : pw.Center(
+                                        child: pw.Text(
+                                          "N/A",
+                                          style: pw.TextStyle(fontSize: 6),
+                                        ),
+                                      ),
+                              ),
+
+                              pw.SizedBox(width: 6),
+
+                              pw.Expanded(
+                                child: pw.Text(
+                                  item.name ?? "Item",
+                                  style: pw.TextStyle(fontSize: 9),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        cell(
+                          (item.price ?? 0).toStringAsFixed(2),
+                          align: pw.TextAlign.right,
+                        ),
+
+                        cell("${item.qty ?? 1}", align: pw.TextAlign.center),
+
+                        cell(
+                          lineTotal.toStringAsFixed(2),
+                          align: pw.TextAlign.right,
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+
+              pw.SizedBox(height: 14),
+
+              // ======================================================
+              // TOTALS
+              // ======================================================
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    flex: 6,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          "Amount in Words:",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 9,
+                            color: orange,
+                          ),
+                        ),
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          "${_numberToWords((walletUsed > 0 ? amountPaid : grandTotal).round())} Only",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 9,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  pw.SizedBox(width: 16),
+
+                  pw.Expanded(
+                    flex: 5,
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.all(12),
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: borderColor),
+                        borderRadius: pw.BorderRadius.circular(6),
+                      ),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                        children: [
                           pw.Row(
                             mainAxisAlignment:
                                 pw.MainAxisAlignment.spaceBetween,
                             children: [
                               pw.Text(
-                                "Wallet Used",
+                                "Subtotal",
                                 style: pw.TextStyle(fontSize: 9),
                               ),
                               pw.Text(
-                                "-$cSign${walletUsed.toStringAsFixed(2)}",
+                                "$cSign"
+                                "${subtotal.toStringAsFixed(2)}",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          ),
+
+                          pw.SizedBox(height: 4),
+
+                          pw.Row(
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                "Discount",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                              pw.Text(
+                                discount > 0
+                                    ? "-$cSign"
+                                          "${discount.toStringAsFixed(2)}"
+                                    : "$cSign"
+                                          "${discount.toStringAsFixed(2)}",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          ),
+
+                          pw.SizedBox(height: 4),
+
+                          pw.Row(
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                "Shipping Charges",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                              pw.Text(
+                                shippingFee == 0
+                                    ? "FREE"
+                                    : "$cSign"
+                                          "${shippingFee.toStringAsFixed(2)}",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          ),
+
+                          if (walletUsed > 0) ...[
+                            pw.SizedBox(height: 4),
+
+                            pw.Row(
+                              mainAxisAlignment:
+                                  pw.MainAxisAlignment.spaceBetween,
+                              children: [
+                                pw.Text(
+                                  "Wallet Used",
+                                  style: pw.TextStyle(fontSize: 9),
+                                ),
+                                pw.Text(
+                                  "-$cSign"
+                                  "${walletUsed.toStringAsFixed(2)}",
+                                  style: pw.TextStyle(
+                                    fontSize: 9,
+                                    color: PdfColors.teal700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+
+                          pw.SizedBox(height: 8),
+
+                          pw.Divider(color: borderColor),
+
+                          pw.Row(
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                walletUsed > 0 ? "AMOUNT PAID" : "GRAND TOTAL",
                                 style: pw.TextStyle(
-                                  fontSize: 9,
-                                  color: PdfColors.teal700,
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              pw.Text(
+                                "$cSign"
+                                "${(walletUsed > 0 ? amountPaid : grandTotal).toStringAsFixed(2)}",
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 15,
+                                  color: orange,
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                        pw.SizedBox(height: 8),
-                        pw.Divider(color: borderColor),
-                        pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                          children: [
-                            pw.Text(
-                              // 🆕 Label swaps once wallet has covered part
-                              // of the order.
-                              walletUsed > 0 ? "AMOUNT PAID" : "GRAND TOTAL",
-                              style: pw.TextStyle(
-                                fontWeight: pw.FontWeight.bold,
-                                fontSize: 12,
+
+                          if (discount > 0) ...[
+                            pw.SizedBox(height: 10),
+
+                            pw.Container(
+                              padding: const pw.EdgeInsets.symmetric(
+                                vertical: 6,
+                                horizontal: 8,
                               ),
-                            ),
-                            pw.Text(
-                              "$cSign${(walletUsed > 0 ? amountPaid : grandTotal).toStringAsFixed(2)}",
-                              style: pw.TextStyle(
-                                fontWeight: pw.FontWeight.bold,
-                                fontSize: 15,
-                                color: orange,
+                              decoration: pw.BoxDecoration(
+                                color: lightBg,
+                                borderRadius: pw.BorderRadius.circular(20),
+                              ),
+                              child: pw.Row(
+                                mainAxisAlignment: pw.MainAxisAlignment.center,
+                                children: [
+                                  pw.Text(
+                                    "You Saved  ",
+                                    style: pw.TextStyle(fontSize: 8),
+                                  ),
+                                  pw.Text(
+                                    "$cSign"
+                                    "${discount.toStringAsFixed(2)}",
+                                    style: pw.TextStyle(
+                                      fontSize: 8,
+                                      fontWeight: pw.FontWeight.bold,
+                                      color: PdfColors.green700,
+                                    ),
+                                  ),
+                                  pw.Text(
+                                    "  on this order",
+                                    style: pw.TextStyle(fontSize: 8),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
-                        if (discount > 0) ...[
-                          pw.SizedBox(height: 10),
-                          pw.Container(
-                            padding: const pw.EdgeInsets.symmetric(
-                              vertical: 6,
-                              horizontal: 8,
-                            ),
-                            decoration: pw.BoxDecoration(
-                              color: lightBg,
-                              borderRadius: pw.BorderRadius.circular(20),
-                            ),
-                            child: pw.Row(
-                              mainAxisAlignment: pw.MainAxisAlignment.center,
-                              children: [
-                                pw.Text(
-                                  "You Saved  ",
-                                  style: pw.TextStyle(fontSize: 8),
-                                ),
-                                pw.Text(
-                                  "$cSign${discount.toStringAsFixed(2)}",
-                                  style: pw.TextStyle(
-                                    fontSize: 8,
-                                    fontWeight: pw.FontWeight.bold,
-                                    color: PdfColors.green700,
-                                  ),
-                                ),
-                                pw.Text(
-                                  "  on this order",
-                                  style: pw.TextStyle(fontSize: 8),
-                                ),
-                              ],
-                            ),
-                          ),
                         ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              pw.SizedBox(height: 18),
+
+              // ======================================================
+              // SERVICE STRIP
+              // ======================================================
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 8,
+                ),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: borderColor),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    serviceItem(
+                      "Secure Packaging",
+                      "Your order is packed securely",
+                    ),
+                    serviceItem(
+                      "Easy Returns",
+                      "10 days return policy on most items",
+                    ),
+                    serviceItem(
+                      "On-Time Delivery",
+                      "Tracking ID shared via SMS/Email",
+                    ),
+                    serviceItem(
+                      "Need Help?",
+                      "support@emartnew.com\n"
+                          "+91 95108 90837",
+                    ),
+                  ],
+                ),
+              ),
+
+              pw.SizedBox(height: 16),
+
+              // ======================================================
+              // TERMS / THANKS / SIGNATURE
+              // ======================================================
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(
+                    flex: 4,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          "Terms & Conditions:",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 8,
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          "• This is a computer generated invoice "
+                          "and does not require a signature.",
+                          style: pw.TextStyle(fontSize: 7),
+                        ),
+                        pw.Text(
+                          "• Goods once sold will not be taken "
+                          "back except in case of manufacturing defect.",
+                          style: pw.TextStyle(fontSize: 7),
+                        ),
+                        pw.Text(
+                          "• All disputes are subject to "
+                          "Ahmedabad jurisdiction only.",
+                          style: pw.TextStyle(fontSize: 7),
+                        ),
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 18),
 
-            /// ===== SERVICE STRIP =====
-            pw.Container(
-              padding: const pw.EdgeInsets.symmetric(
-                vertical: 10,
-                horizontal: 8,
-              ),
-              decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: borderColor),
-                borderRadius: pw.BorderRadius.circular(6),
-              ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  serviceItem(
-                    "Secure Packaging",
-                    "Your order is packed securely",
+                  pw.Expanded(
+                    flex: 3,
+                    child: pw.Column(
+                      children: [
+                        pw.Text(
+                          "Thanks for shopping with eMartnew!",
+                          style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 8,
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          "* * * * *",
+                          style: pw.TextStyle(fontSize: 12, color: orange),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          "We hope to see you again soon.",
+                          style: pw.TextStyle(fontSize: 7),
+                        ),
+                      ],
+                    ),
                   ),
-                  serviceItem(
-                    "Easy Returns",
-                    "10 days return policy on most items",
-                  ),
-                  serviceItem(
-                    "On-Time Delivery",
-                    "Tracking ID shared via SMS/Email",
-                  ),
-                  serviceItem(
-                    "Need Help?",
-                    "support@emartnew.com\n+91 95108 90837",
+
+                  pw.Expanded(
+                    flex: 3,
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          "For eMartnew Pvt Ltd",
+                          style: pw.TextStyle(fontSize: 8),
+                        ),
+                        pw.SizedBox(height: 18),
+                        pw.Text(
+                          "Authorized Signatory",
+                          style: pw.TextStyle(fontSize: 8, color: grey500),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
-            pw.SizedBox(height: 16),
 
-            /// ===== TERMS / THANKS / SIGNATURE =====
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Expanded(
-                  flex: 4,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        "Terms & Conditions:",
-                        style: pw.TextStyle(
-                          fontWeight: pw.FontWeight.bold,
-                          fontSize: 8,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "• This is a computer generated invoice and does not require a signature.",
-                        style: pw.TextStyle(fontSize: 7),
-                      ),
-                      pw.Text(
-                        "• Goods once sold will not be taken back except in case of manufacturing defect.",
-                        style: pw.TextStyle(fontSize: 7),
-                      ),
-                      pw.Text(
-                        "• All disputes are subject to Ahmedabad jurisdiction only.",
-                        style: pw.TextStyle(fontSize: 7),
-                      ),
-                    ],
-                  ),
-                ),
-                pw.Expanded(
-                  flex: 3,
-                  child: pw.Column(
-                    children: [
-                      pw.Text(
-                        "Thanks for shopping with eMartnew!",
-                        style: pw.TextStyle(
-                          fontWeight: pw.FontWeight.bold,
-                          fontSize: 8,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "* * * * *",
-                        style: pw.TextStyle(fontSize: 12, color: orange),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        "We hope to see you again soon.",
-                        style: pw.TextStyle(fontSize: 7),
-                      ),
-                    ],
-                  ),
-                ),
-                pw.Expanded(
-                  flex: 3,
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text(
-                        "For eMartnew Pvt Ltd",
-                        style: pw.TextStyle(fontSize: 8),
-                      ),
-                      pw.SizedBox(height: 18),
-                      pw.Text(
-                        "Authorized Signatory",
-                        style: pw.TextStyle(fontSize: 8, color: grey500),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 14),
+              pw.SizedBox(height: 14),
 
-            /// ===== FOOTER BAR =====
-            pw.Container(
-              width: double.infinity,
-              padding: const pw.EdgeInsets.symmetric(
-                vertical: 10,
-                horizontal: 12,
+              // ======================================================
+              // FOOTER
+              // ======================================================
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 12,
+                ),
+                color: navy,
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      "www.emartnew.com",
+                      style: pw.TextStyle(fontSize: 8, color: PdfColors.white),
+                    ),
+                    pw.Text(
+                      "support@emartnew.com",
+                      style: pw.TextStyle(fontSize: 8, color: PdfColors.white),
+                    ),
+                    pw.Text(
+                      "+91 95108 90837",
+                      style: pw.TextStyle(fontSize: 8, color: PdfColors.white),
+                    ),
+                  ],
+                ),
               ),
-              color: navy,
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    "www.emartnew.com",
-                    style: pw.TextStyle(fontSize: 8, color: PdfColors.white),
-                  ),
-                  pw.Text(
-                    "support@emartnew.com",
-                    style: pw.TextStyle(fontSize: 8, color: PdfColors.white),
-                  ),
-                  pw.Text(
-                    "+91 95108 90837",
-                    style: pw.TextStyle(fontSize: 8, color: PdfColors.white),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ];
+          },
         ),
       );
 
-      // ================= DIRECT DOWNLOAD =================
+      // ============================================================
+      // 8. SAVE PDF — app-private sandbox, always writable, no
+      //    storage permission needed on any Android/iOS version.
+      // ============================================================
       final pdfBytes = await pdf.save();
-
       final fileName = "Invoice_${order.id}.pdf";
 
-      Directory downloadDir;
-
-      if (Platform.isAndroid) {
-        // Android public Downloads folder
-        final directories = await getExternalStorageDirectories(
-          type: StorageDirectory.downloads,
-        );
-
-        if (directories != null && directories.isNotEmpty) {
-          downloadDir = directories.first;
-        } else {
-          // Fallback if Downloads directory is unavailable
-          downloadDir = await getApplicationDocumentsDirectory();
-        }
-      } else {
-        // iOS / other platforms fallback
-        downloadDir = await getApplicationDocumentsDirectory();
-      }
-
-      final file = File("${downloadDir.path}/$fileName");
-
-      // Save PDF
+      final saveDirectory = await getApplicationDocumentsDirectory();
+      final file = File("${saveDirectory.path}/$fileName");
       await file.writeAsBytes(pdfBytes, flush: true);
 
-      // ================= SUCCESS MESSAGE =================
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      // 🆕 verify the file actually wrote completely before trying to
+      // share it — a size mismatch means a truncated/corrupt PDF, which
+      // is exactly what makes some share targets silently drop the
+      // attachment and fall back to text-only.
+      final savedSize = await file.length();
+      debugPrint("====================================");
+      debugPrint("PDF SAVED (app sandbox)");
+      debugPrint("PATH: ${file.path}");
+      debugPrint("PDF BYTES GENERATED: ${pdfBytes.length}");
+      debugPrint("PDF FILE SIZE ON DISK: $savedSize");
+      debugPrint("====================================");
 
+      if (savedSize == 0 || savedSize != pdfBytes.length) {
+        throw Exception("PDF file did not save correctly (size mismatch).");
+      }
+
+      if (!context.mounted) return;
+
+      // ============================================================
+      // 9. OPEN THE PDF DIRECTLY — no share sheet involved.
+      // ============================================================
+      // Skipping Share.shareXFiles entirely: the Android system sharesheet
+      // has a known bug generating file preview thumbnails ("couldn't show
+      // you all the ways you could share") that share_plus can't work
+      // around. Opening the PDF with the device's own PDF viewer is more
+      // reliable — the user can save/share/print from there if they want.
+      final openResult = await OpenFilex.open(file.path);
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+      if (openResult.type == ResultType.done) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
@@ -1053,13 +1195,17 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
-            content: const Row(
+            content: Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: Colors.white, size: 24),
-                SizedBox(width: 10),
-                Expanded(
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
                   child: Text(
-                    "Invoice downloaded successfully",
+                    "Invoice ready",
                     style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
@@ -1070,33 +1216,42 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
             ),
           ),
         );
-      }
-
-      // ✅ PDF process completed successfully
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
+      } else {
+        // No PDF viewer app installed on the device, or it couldn't open.
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle, color: Colors.white),
-                SizedBox(width: 10),
-                Expanded(child: Text("Invoice downloaded successfully")),
-              ],
-            ),
-            backgroundColor: Colors.green,
+          SnackBar(
             behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 2),
+            backgroundColor: Colors.orange.shade700,
+            duration: const Duration(seconds: 4),
+            margin: const EdgeInsets.all(16),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            content: Text(
+              "Invoice saved at ${file.path}. Install a PDF viewer to open it.",
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         );
       }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("PDF Error: $e")));
-      }
+      // if dismissed (user backed out of the share sheet), stay silent —
+      // don't claim success for something that didn't happen.
+    } catch (e, stackTrace) {
+      debugPrint("PDF DOWNLOAD ERROR: $e");
+
+      debugPrint(stackTrace.toString());
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('pdf_error'.trParams({'error': '$e'})),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -1105,7 +1260,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
   /// WhatsApp
   Future<void> _openWhatsApp(BuildContext context) async {
     final String phoneNumber = "918980888243";
-    final String message = "Hi, I need help with my order #${order.id}";
+    final String message = "Hi, I need help with my order ${order.id}";
     final Uri whatsappUrl = Uri.parse(
       "https://wa.me/$phoneNumber?text=${Uri.encodeComponent(message)}",
     );
@@ -1115,18 +1270,18 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
         await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
       } else {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("WhatsApp is not installed on this device."),
-            ),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('whatsapp_not_installed'.tr)));
         }
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("Could not open WhatsApp: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('could_not_open_whatsapp'.trParams({'error': '$e'})),
+          ),
+        );
       }
     }
   }
@@ -1139,18 +1294,18 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
         await launchUrl(launchUri);
       } else {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Unable to make calls on this device."),
-            ),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('unable_to_make_calls'.tr)));
         }
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("Could not start call: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('could_not_start_call'.trParams({'error': '$e'})),
+          ),
+        );
       }
     }
   }
@@ -1159,7 +1314,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
   void _shareOrderDetails() {
     try {
       final products = order.cart?.items.values.toList() ?? [];
-      final cSign = order.currencySign ?? "₹";
+      final cSign = order.currencySign ?? "\$";
       final totalQty = products.fold(0, (sum, item) => sum + (item.qty ?? 1));
 
       final subtotal = getSubtotal();
@@ -1200,7 +1355,7 @@ ${order.shippingInfo?.shipAddress1 ?? ""}, ${order.shippingInfo?.shipCity ?? ""}
 Thank you for shopping with us! 🎉
 """;
 
-      Share.share(shareText, subject: 'Order #${order.id} Details');
+      Share.share(shareText, subject: 'Order ${order.id} Details');
     } catch (e) {
       debugPrint("Error sharing order: $e");
     }
@@ -1235,7 +1390,7 @@ Thank you for shopping with us! 🎉
     // has no id/itemId field of its own; the product's item id is only
     // available as the key of order.cart.items.
     final productEntries = order.cart?.items.entries.toList() ?? [];
-    final cSign = order.currencySign ?? "₹";
+    final cSign = order.currencySign ?? "\$";
     final subtotal = getSubtotal();
     final shippingFee = getShippingFee();
     final discount = getDiscount();
@@ -1328,7 +1483,7 @@ Thank you for shopping with us! 🎉
                   /// ================= SHIPPING ADDRESS =================
                   _sectionCard(
                     icon: Icons.location_on_outlined,
-                    title: "Shipping Address",
+                    title: 'shipping_address'.tr,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1367,7 +1522,7 @@ Thank you for shopping with us! 🎉
                   /// ================= BILL DETAILS =================
                   _sectionCard(
                     icon: Icons.receipt_long_outlined,
-                    title: "Bill Details",
+                    title: 'bill_details'.tr,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1874,7 +2029,7 @@ Thank you for shopping with us! 🎉
                 child: _helpOptionTile(
                   icon: Icons.report_problem_outlined,
                   iconColor: Colors.orangeAccent,
-                  title: "Item arrived damaged / defective",
+                  title: 'item_damaged_defective'.tr,
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWhatsApp(context);
@@ -1888,7 +2043,7 @@ Thank you for shopping with us! 🎉
                 child: _helpOptionTile(
                   icon: Icons.assignment_return_outlined,
                   iconColor: primaryCyan,
-                  title: "Return or replace this item",
+                  title: 'return_or_replace_item'.tr,
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWhatsApp(context);
@@ -1902,7 +2057,7 @@ Thank you for shopping with us! 🎉
                 child: _helpOptionTile(
                   icon: Icons.chat_bubble_outline,
                   iconColor: Colors.greenAccent,
-                  title: "Chat with us on WhatsApp",
+                  title: 'chat_whatsapp'.tr,
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWhatsApp(context);
@@ -1916,7 +2071,7 @@ Thank you for shopping with us! 🎉
                 child: _helpOptionTile(
                   icon: Icons.call_outlined,
                   iconColor: Colors.blueAccent,
-                  title: "Call customer support",
+                  title: 'call_customer_support'.tr,
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _makePhoneCall(context);

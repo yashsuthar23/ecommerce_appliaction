@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:flutter/services.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/notification_controller.dart';
+
 /// Small immutable bundle of the colors that change between light/dark mode.
 /// Computed fresh on every build() instead of being stored as mutable
 /// fields on a StatelessWidget (which is unsafe: a single widget instance
@@ -72,6 +75,30 @@ class OffersScreen extends StatelessWidget {
   static Color get primary => ThemeController.to.accentColor.value;
   static const Color darkBg = Color(0xFF071B2F);
   static const Color secondaryBg = Color(0xFF0F7A72);
+
+  // 🆕 Applies a coupon: shows the same style of confirmation snackbar the
+  // copy button already uses, and pushes an "offer" notification so it
+  // shows up on the Notification screen too. NOTE: this only records that
+  // the coupon was applied on the Offers screen itself — if there's a
+  // separate cart/checkout controller that needs to actually validate and
+  // deduct the discount, this callback should also call that controller;
+  // wire it in here once that controller is available.
+  void _applyCoupon(BuildContext context, String code, String description) {
+    Get.find<NotificationController>().addNotification(
+      title: "Offer Applied",
+      subtitle: "Coupon \"$code\" applied — $description",
+      iconKey: "offer",
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF13A89B),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        content: Text("✅ Coupon '$code' applied!"),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,7 +172,7 @@ class OffersScreen extends StatelessWidget {
                         Expanded(
                           child: Center(
                             child: Text(
-                              "Offers & Coupons",
+                              'offers_coupons'.tr,
                               style: TextStyle(
                                 color: theme.onBg,
                                 fontSize: 22,
@@ -169,7 +196,7 @@ class OffersScreen extends StatelessWidget {
                       children: [
                         const SizedBox(height: 10),
                         Text(
-                          "Available Offers",
+                          'available_offers'.tr,
                           style: TextStyle(
                             color: theme.onBg,
                             fontSize: 26,
@@ -178,7 +205,7 @@ class OffersScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          "Apply these coupons during checkout.",
+                          'apply_coupons_checkout'.tr,
                           style: TextStyle(
                             color: theme.onBgMuted,
                             fontSize: 15,
@@ -188,27 +215,40 @@ class OffersScreen extends StatelessWidget {
 
                         OfferCard(
                           code: "WELCOME50",
-                          description: "Get 50% OFF on your first order",
+                          description: 'welcome50_desc'.tr,
                           color: const Color(0xff22E5D5),
-                          onApply: () {},
+                          // 🆕 wired up (was a no-op `() {}` before)
+                          onApply: () => _applyCoupon(
+                            context,
+                            "WELCOME50",
+                            'welcome50_desc'.tr,
+                          ),
                           theme: theme,
                         ),
                         const SizedBox(height: 18),
 
                         OfferCard(
                           code: "SAVE100",
-                          description: "Flat ₹100 OFF on orders above ₹999",
+                          description: 'save100_desc'.tr,
                           color: const Color(0xff00C896),
-                          onApply: () {},
+                          onApply: () => _applyCoupon(
+                            context,
+                            "SAVE100",
+                            'save100_desc'.tr,
+                          ),
                           theme: theme,
                         ),
                         const SizedBox(height: 18),
 
                         OfferCard(
                           code: "FREESHIP",
-                          description: "Free Delivery on all orders",
+                          description: 'freeship_desc'.tr,
                           color: const Color(0xff00D4FF),
-                          onApply: () {},
+                          onApply: () => _applyCoupon(
+                            context,
+                            "FREESHIP",
+                            'freeship_desc'.tr,
+                          ),
                           theme: theme,
                         ),
                         const SizedBox(height: 20),
@@ -326,7 +366,7 @@ class OfferCard extends StatelessWidget {
               ),
               child: Center(
                 child: Text(
-                  "Apply Coupon",
+                  'apply_coupon'.tr,
                   style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.bold,

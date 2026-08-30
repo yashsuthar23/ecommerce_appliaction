@@ -291,7 +291,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                           Expanded(
                             child: Center(
                               child: Text(
-                                "All Products",
+                                'all_products'.tr,
                                 style: TextStyle(
                                   color: _onBg,
                                   fontSize: 24,
@@ -381,7 +381,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                               controller: searchController,
                               style: TextStyle(color: _onBg),
                               decoration: InputDecoration(
-                                hintText: "Search products, brands and more",
+                                hintText: 'search_products_brands'.tr,
                                 hintStyle: TextStyle(
                                   color: _onBgFaint,
                                   fontSize: 13.5,
@@ -446,7 +446,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                       if (productController.productList.isEmpty) {
                         return Center(
                           child: Text(
-                            "No Products Available",
+                            'no_products_available'.tr,
                             style: TextStyle(color: _onBgMuted, fontSize: 16),
                           ),
                         );
@@ -466,7 +466,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                               ),
                               const SizedBox(height: 15),
                               Text(
-                                "No products found",
+                                'no_products_found'.tr,
                                 style: TextStyle(
                                   color: _onBgMuted,
                                   fontSize: 17,
@@ -614,12 +614,12 @@ class _AllProductsScreenState extends State<AllProductsScreen>
         children: [
           if (filterDiscount)
             _activePill(
-              label: "Discounted",
+              label: 'discounted'.tr,
               onClear: () => setState(() => filterDiscount = false),
             ),
           if (maxPrice < 100000)
             _activePill(
-              label: "Under ₹${maxPrice.toInt()}",
+              label: "Under \$${maxPrice.toInt()}",
               onClear: () => setState(() => maxPrice = 100000),
             ),
         ],
@@ -697,7 +697,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  "Filter Products",
+                  'filter_products'.tr,
                   style: TextStyle(
                     color: sheetOnBg,
                     fontSize: 21,
@@ -706,7 +706,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  "Maximum Price: ₹${tempMaxPrice.toInt()}",
+                  "Maximum Price: \$${tempMaxPrice.toInt()}",
                   style: TextStyle(color: sheetOnBg, fontSize: 15),
                 ),
                 Slider(
@@ -723,7 +723,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    "Discounted Products Only",
+                    'discounted_products_only'.tr,
                     style: TextStyle(color: sheetOnBg),
                   ),
                   value: tempDiscount,
@@ -751,8 +751,8 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                       Get.back();
                     },
                     // Solid teal button — fixed white.
-                    child: const Text(
-                      "Apply Filter",
+                    child: Text(
+                      'apply_filter'.tr,
                       style: TextStyle(
                         color: onSolid,
                         fontWeight: FontWeight.bold,
@@ -865,8 +865,8 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                           color: Colors.amber.shade700,
                           borderRadius: BorderRadius.circular(9),
                         ),
-                        child: const Text(
-                          "BESTSELLER",
+                        child: Text(
+                          'bestseller'.tr,
                           style: TextStyle(
                             color: onSolid,
                             fontSize: 9,
@@ -919,7 +919,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                             );
 
                             Get.snackbar(
-                              "Added to Wishlist",
+                              'added_to_wishlist'.tr,
                               "${product.name} added to wishlist",
                               backgroundColor: primary,
                               colorText: onSolid,
@@ -1030,7 +1030,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                               children: [
                                 Flexible(
                                   child: Text(
-                                    "₹${product.discountPrice ?? 0}",
+                                    "\$${product.discountPrice ?? 0}",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -1056,7 +1056,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                             if (((product.previousPrice ?? 0) as num) >
                                 ((product.discountPrice ?? 0) as num))
                               Text(
-                                "₹${product.previousPrice}",
+                                "\$${product.previousPrice}",
                                 style: TextStyle(
                                   color: _onBgFainter,
                                   fontSize: 11,
@@ -1096,7 +1096,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                                   );
 
                                   Get.snackbar(
-                                    "Success",
+                                    'success'.tr,
                                     "${product.name} added to cart",
                                     snackPosition: SnackPosition.TOP,
                                     backgroundColor: primary,
@@ -1170,7 +1170,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        "Free Delivery",
+                        'free_delivery'.tr,
                         style: TextStyle(color: _onBgFainter, fontSize: 10.5),
                       ),
                     ],

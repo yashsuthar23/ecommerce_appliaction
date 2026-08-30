@@ -32,7 +32,7 @@ class ProductController extends GetxController {
           filterProducts();
       }
     } catch (e) {
-      Get.snackbar('Error', e.toString());
+      Get.snackbar('error'.tr, e.toString());
     } finally {
       isLoading(false);
     }

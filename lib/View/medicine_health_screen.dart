@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'category_ui_screen.dart';
 
 class MedHealthScreen extends StatelessWidget {
@@ -7,7 +8,7 @@ class MedHealthScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return  CategoryUiScreen(
-      title: "Medicine",
+      title: 'cat_medicine'.tr,
       categoryId: 25,
       icon: Icons.medical_services,
     );

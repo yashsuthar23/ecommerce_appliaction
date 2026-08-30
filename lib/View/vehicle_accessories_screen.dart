@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'category_ui_screen.dart';
 
 class VehicleAccessoriesScreen extends StatelessWidget {
@@ -7,7 +8,7 @@ class VehicleAccessoriesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return  CategoryUiScreen(
-      title: "Car Accessories",
+      title: 'cat_car_accessories'.tr,
       categoryId: 28,
       icon: Icons.directions_car,
     );

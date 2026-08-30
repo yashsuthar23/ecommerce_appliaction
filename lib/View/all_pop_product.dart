@@ -316,7 +316,7 @@ class _AllPopProductState extends State<AllPopProduct>
             Expanded(
               child: Center(
                 child: Text(
-                  'All Products',
+                  'all_products'.tr,
                   style: TextStyle(
                     color: _onBg,
                     fontSize: 21,
@@ -460,7 +460,7 @@ class _AllPopProductState extends State<AllPopProduct>
                 style: TextStyle(color: _onBg),
                 cursorColor: primary,
                 decoration: InputDecoration(
-                  hintText: 'Search products, brands and more',
+                  hintText: 'search_products_brands'.tr,
                   hintStyle: TextStyle(color: _onBgFaint, fontSize: 13.5),
                   prefixIcon: Icon(Icons.search, color: _onBgMuted),
                   suffixIcon: searchText.isNotEmpty
@@ -609,12 +609,12 @@ class _AllPopProductState extends State<AllPopProduct>
         children: [
           if (filterDiscount)
             _activePill(
-              label: 'Discounted',
+              label: 'discounted'.tr,
               onClear: () => setState(() => filterDiscount = false),
             ),
           if (maxPrice < 100000)
             _activePill(
-              label: 'Under ₹${maxPrice.toInt()}',
+              label: 'Under \$${maxPrice.toInt()}',
               onClear: () => setState(() => maxPrice = 100000),
             ),
         ],
@@ -690,7 +690,7 @@ class _AllPopProductState extends State<AllPopProduct>
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  'Filter Products',
+                  'filter_products'.tr,
                   style: TextStyle(
                     color: sheetOnBg,
                     fontSize: 21,
@@ -699,7 +699,7 @@ class _AllPopProductState extends State<AllPopProduct>
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Maximum Price: ₹${tempMaxPrice.toInt()}',
+                  'Maximum Price: \$${tempMaxPrice.toInt()}',
                   style: TextStyle(color: sheetOnBg, fontSize: 15),
                 ),
                 Slider(
@@ -718,7 +718,7 @@ class _AllPopProductState extends State<AllPopProduct>
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    'Discounted Products Only',
+                    'discounted_products_only'.tr,
                     style: TextStyle(color: sheetOnBg),
                   ),
                   value: tempDiscount,
@@ -748,8 +748,8 @@ class _AllPopProductState extends State<AllPopProduct>
                     },
                     // FIX: fixed white — this button is always filled with
                     // solid `primary`, so it must not track theme color.
-                    child: const Text(
-                      'Apply Filter',
+                    child: Text(
+                      'apply_filter'.tr,
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -825,7 +825,7 @@ class _AllPopProductState extends State<AllPopProduct>
             Icon(Icons.search_off_rounded, color: _onBgFainter, size: 70),
             const SizedBox(height: 15),
             Text(
-              'No products found',
+              'no_products_found'.tr,
               style: TextStyle(
                 color: _onBgMuted,
                 fontSize: 17,
@@ -1011,8 +1011,8 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
                               color: Colors.amber.shade700,
                               borderRadius: BorderRadius.circular(9),
                             ),
-                            child: const Text(
-                              'BESTSELLER',
+                            child: Text(
+                              'bestseller'.tr,
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 9,
@@ -1059,7 +1059,7 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
                                 );
 
                                 Get.snackbar(
-                                  'Added to Wishlist',
+                                  'added_to_wishlist'.tr,
                                   '${widget.product.name} added to wishlist',
                                   backgroundColor: primary,
                                   colorText: Colors.white,
@@ -1184,7 +1184,7 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Free Delivery',
+                            'free_delivery'.tr,
                             style: TextStyle(
                               color: mutedColor,
                               fontSize: 10.5,
@@ -1282,7 +1282,7 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
-              '₹${price.toStringAsFixed(0)}',
+              '\$${price.toStringAsFixed(0)}',
               style: TextStyle(
                 color: primary,
                 fontSize: 17,
@@ -1304,7 +1304,7 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
         ),
         if (oldPrice > price)
           Text(
-            '₹${oldPrice.toStringAsFixed(0)}',
+            '\$${oldPrice.toStringAsFixed(0)}',
             style: TextStyle(
               color: mutedColor,
               fontSize: 11,
@@ -1354,7 +1354,7 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
                 );
 
                 Get.snackbar(
-                  'Added to Cart',
+                  'added_to_cart'.tr,
                   '${widget.product.name} added to cart',
                   backgroundColor: primary,
                   colorText: Colors.white,

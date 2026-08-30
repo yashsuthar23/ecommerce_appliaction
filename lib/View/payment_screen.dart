@@ -1232,7 +1232,7 @@ class _AnimatedAmountTextState extends State<_AnimatedAmountText> {
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
       builder: (context, animatedValue, _) {
-        final prefix = widget.isDiscount ? "-₹" : "₹";
+        final prefix = widget.isDiscount ? "-\$" : "\$";
         return Text(
           "$prefix${animatedValue.toStringAsFixed(2)}",
           style: widget.style,

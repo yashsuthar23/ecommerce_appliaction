@@ -196,8 +196,8 @@ class _OrderProductScreenState extends State<OrderProductScreen>
             elevation: 0,
             backgroundColor: OrderProductScreen.primary,
             iconTheme: const IconThemeData(color: Colors.white),
-            title: const Text(
-              "Order Product",
+            title: Text(
+              'order_product'.tr,
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
@@ -257,21 +257,21 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                     child: SlideTransition(
                       position: _orderInfoSlide,
                       child: _section(
-                        title: "Order Information",
+                        title: 'order_information'.tr,
                         child: Column(
                           children: [
-                            _row("Order ID", "#${widget.order.id}"),
+                            _row('order_id'.tr, "${widget.order.id}"),
                             _row(
-                              "Status",
-                              widget.order.orderStatus ?? "Pending",
+                              'status'.tr,
+                              widget.order.orderStatus ?? 'pending'.tr,
                             ),
-                            _row("Quantity", "${widget.cartItem.qty ?? 1}"),
+                            _row('quantity'.tr, "${widget.cartItem.qty ?? 1}"),
                             _row(
-                              "Price",
-                              "₹${widget.cartItem.price?.toStringAsFixed(0) ?? '0'}",
+                              'price'.tr,
+                              "\$${widget.cartItem.price?.toStringAsFixed(0) ?? '0'}",
                             ),
                             _row(
-                              "Payment",
+                              'payment'.tr,
                               widget.order.paymentMethod ?? "N/A",
                             ),
                           ],
@@ -290,7 +290,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                     child: SlideTransition(
                       position: _addressSlide,
                       child: _section(
-                        title: "Delivery Address",
+                        title: 'delivery_address'.tr,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -306,7 +306,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                             const SizedBox(height: 8),
                             Text(
                               widget.order.shippingInfo?.shipAddress1 ??
-                                  "No address available",
+                                  'no_address_available'.tr,
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -330,9 +330,9 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                     child: SlideTransition(
                       position: _descriptionSlide,
                       child: _section(
-                        title: "Product Description",
+                        title: 'product_description'.tr,
                         child: Text(
-                          widget.cartItem.name ?? "No description available.",
+                          widget.cartItem.name ?? 'no_description_available'.tr,
                           style: const TextStyle(
                             height: 1.6,
                             color: Colors.black87,
@@ -368,7 +368,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                       // BUY AGAIN
                       Expanded(
                         child: _animatedButton(
-                          text: "Buy Again",
+                          text: 'buy_again'.tr,
                           outlined: true,
                           onPressed: _buyAgain,
                         ),
@@ -379,7 +379,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                       // TRACK ORDER
                       Expanded(
                         child: _animatedButton(
-                          text: "Track Order",
+                          text: 'track_order'.tr,
                           outlined: false,
                           onPressed: () {
                             Get.to(
@@ -416,8 +416,8 @@ class _OrderProductScreenState extends State<OrderProductScreen>
                                   color: Colors.redAccent,
                                 ),
                               )
-                            : const Text(
-                                "Cancel Order",
+                            : Text(
+                                'cancel_order'.tr,
                                 style: TextStyle(fontWeight: FontWeight.w600),
                               ),
                       ),
@@ -454,7 +454,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            widget.cartItem.name ?? "Product",
+            widget.cartItem.name ?? 'product'.tr,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           ),
 
@@ -463,7 +463,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
           Row(
             children: [
               Text(
-                "₹${(widget.cartItem.price ?? 0).toStringAsFixed(0)}",
+                "\$${(widget.cartItem.price ?? 0).toStringAsFixed(0)}",
                 style:  TextStyle(
                   color: OrderProductScreen.primary,
                   fontWeight: FontWeight.bold,
@@ -487,14 +487,14 @@ class _OrderProductScreenState extends State<OrderProductScreen>
             children: [
               _miniCard(
                 Icons.inventory_2_outlined,
-                "Quantity",
+                'quantity'.tr,
                 "${widget.cartItem.qty ?? 1}",
               ),
               const SizedBox(width: 12),
               _miniCard(
                 Icons.confirmation_number_outlined,
-                "Order ID",
-                "#${widget.order.id}",
+                'order_id'.tr,
+                "${widget.order.id}",
               ),
             ],
           ),
@@ -554,8 +554,8 @@ class _OrderProductScreenState extends State<OrderProductScreen>
 
     if (productId == 0) {
       Get.snackbar(
-        "Error",
-        "Product information not available",
+        'error'.tr,
+        'product_info_not_available'.tr,
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.redAccent,
         colorText: Colors.white,
@@ -576,11 +576,11 @@ class _OrderProductScreenState extends State<OrderProductScreen>
 
   void _confirmCancelOrder() {
     Get.defaultDialog(
-      title: "Cancel Order?",
+      title: 'cancel_order_q'.tr,
       middleText:
-          "Are you sure you want to cancel order #${widget.order.id}? This cannot be undone.",
-      textCancel: "No",
-      textConfirm: "Yes, Cancel",
+          'cancel_order_confirm_text'.trParams({'id': '${widget.order.id}'}),
+      textCancel: 'no'.tr,
+      textConfirm: 'yes_cancel'.tr,
       confirmTextColor: Colors.white,
       buttonColor: Colors.redAccent,
       onConfirm: () async {
@@ -595,17 +595,17 @@ class _OrderProductScreenState extends State<OrderProductScreen>
         if (success) {
           setState(() {}); // refresh status chip/buttons
           Get.snackbar(
-            "Order Cancelled",
-            "Your order has been cancelled successfully.",
+            'order_cancelled'.tr,
+            'order_cancelled_success'.tr,
             snackPosition: SnackPosition.BOTTOM,
             backgroundColor: const Color(0xff0B4F4A),
             colorText: Colors.white,
           );
         } else {
           Get.snackbar(
-            "Cancel Failed",
+            'cancel_failed'.tr,
             orderController.errorMessage.value ??
-                "Could not cancel this order. Please try again.",
+                'could_not_cancel_order'.tr,
             snackPosition: SnackPosition.BOTTOM,
             backgroundColor: Colors.redAccent,
             colorText: Colors.white,
@@ -718,7 +718,7 @@ class _OrderProductScreenState extends State<OrderProductScreen>
         border: Border.all(color: color.withOpacity(0.3)),
       ),
       child: Text(
-        (status ?? "Pending").toUpperCase(),
+        (status ?? 'pending'.tr).toUpperCase(),
         style: TextStyle(
           color: color,
           fontWeight: FontWeight.bold,

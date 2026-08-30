@@ -126,15 +126,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (success) {
       Get.back();
       Get.snackbar(
-        "Success",
-        "Profile updated successfully",
+        'success'.tr,
+        'profile_updated_successfully'.tr,
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.green,
         colorText: Colors.white,
       );
     } else {
       Get.snackbar(
-        "Error",
+        'error'.tr,
         profileController.errorMessage.value,
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.redAccent,
@@ -192,7 +192,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                       Expanded(
                         child: Text(
-                          "Edit Profile",
+                          'edit_profile'.tr,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: _onBg,
@@ -289,23 +289,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       children: [
                         _buildField(
                           controller: firstNameController,
-                          hint: "First Name",
+                          hint: 'first_name'.tr,
                           icon: Icons.person_outline,
                         ),
                         _buildField(
                           controller: lastNameController,
-                          hint: "Last Name",
+                          hint: 'last_name'.tr,
                           icon: Icons.badge_outlined,
                         ),
                         _buildField(
                           controller: phoneController,
-                          hint: "Phone Number",
+                          hint: 'phone_number'.tr,
                           icon: Icons.phone_outlined,
                           keyboardType: TextInputType.phone,
                         ),
                         _buildField(
                           controller: emailController,
-                          hint: "Email Address",
+                          hint: 'email_address'.tr,
                           icon: Icons.email_outlined,
                           keyboardType: TextInputType.emailAddress,
                         ),
@@ -329,8 +329,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 ? const CircularProgressIndicator(
                               color: Colors.white,
                             )
-                                : const Text(
-                              "Save Changes",
+                                : Text(
+                              'save_changes'.tr,
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,

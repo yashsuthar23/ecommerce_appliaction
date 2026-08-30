@@ -6,11 +6,25 @@ class NotificationModel {
   final DateTime time;
   final String iconKey;
 
+  /// Read/unread state, shown as a dot next to the title (Amazon/
+  /// Flipkart-style). Mutable on purpose — the controller flips this in
+  /// place and calls `_notifications.refresh()` rather than rebuilding a
+  /// whole new model instance every time something is marked read.
+  bool isRead;
+
+  /// Sequential per-user order display number (same number OrderScreen
+  /// shows as "Order #N"), so the card can show it directly instead of it
+  /// being buried inside the subtitle text. Null for non-order
+  /// notifications (offers, wallet credit, etc.)
+  final int? orderNumber;
+
   NotificationModel({
     required this.title,
     required this.subtitle,
     required this.time,
     this.iconKey = "info",
+    this.isRead = false,
+    this.orderNumber,
   });
 
   Map<String, dynamic> toJson() => {
@@ -18,6 +32,8 @@ class NotificationModel {
     "subtitle": subtitle,
     "time": time.toIso8601String(),
     "iconKey": iconKey,
+    "isRead": isRead,
+    "orderNumber": orderNumber,
   };
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
@@ -26,6 +42,11 @@ class NotificationModel {
       subtitle: json["subtitle"] ?? "",
       time: DateTime.tryParse(json["time"] ?? "") ?? DateTime.now(),
       iconKey: json["iconKey"] ?? "info",
+      // FIX: default to `true` (read) for any notification saved by an
+      // older app version that predates this field, so nothing old
+      // suddenly shows up as "new" after an update.
+      isRead: json["isRead"] ?? true,
+      orderNumber: json["orderNumber"] is int ? json["orderNumber"] : null,
     );
   }
 
@@ -45,6 +66,28 @@ class NotificationModel {
         return Icons.account_balance_wallet_outlined;
       default:
         return Icons.notifications_none_rounded;
+    }
+  }
+
+  /// Per-category tint used for the small icon chip, the way Amazon
+  /// colors its order/payment/offer icons differently instead of using one
+  /// flat brand-gradient for every row.
+  Color get iconColor {
+    switch (iconKey) {
+      case "order_confirmed":
+        return const Color(0xFF2E9B57);
+      case "order_cancelled":
+        return const Color(0xFFE0483F);
+      case "payment":
+        return const Color(0xFF5B6DF0);
+      case "shipped":
+        return const Color(0xFFE8912C);
+      case "offer":
+        return const Color(0xFFE0459B);
+      case "wallet":
+        return const Color(0xFF13A89B);
+      default:
+        return const Color(0xFF8892A6);
     }
   }
 

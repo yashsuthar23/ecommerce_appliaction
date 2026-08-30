@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -68,7 +69,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   void _changePassword() {
     if (_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Password changed successfully")),
+        SnackBar(content: Text('password_changed_successfully'.tr)),
       );
 
       Navigator.pop(context);
@@ -173,7 +174,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     const SizedBox(height: 24),
 
                     Text(
-                      "Change Password",
+                      'change_password'.tr,
                       style: TextStyle(
                         color: _onBg,
                         fontSize: 34,
@@ -184,7 +185,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     const SizedBox(height: 8),
 
                     Text(
-                      "Update your account security",
+                      'update_your_account_security'.tr,
                       style: TextStyle(color: _onBgMuted, fontSize: 15),
                     ),
 
@@ -204,7 +205,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           children: [
                             _buildPasswordField(
                               controller: oldPasswordController,
-                              hint: "Current Password",
+                              hint: 'current_password'.tr,
                               icon: Icons.lock_outline,
                               obscure: !oldVisible,
                               onTap: () {
@@ -218,7 +219,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
                             _buildPasswordField(
                               controller: newPasswordController,
-                              hint: "New Password",
+                              hint: 'new_password'.tr,
                               icon: Icons.lock_reset,
                               obscure: !newVisible,
                               onTap: () {
@@ -232,7 +233,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
                             _buildPasswordField(
                               controller: confirmPasswordController,
-                              hint: "Confirm Password",
+                              hint: 'confirm_password'.tr,
                               icon: Icons.verified_user_outlined,
                               obscure: !confirmVisible,
                               onTap: () {
@@ -256,8 +257,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                                     borderRadius: BorderRadius.circular(18),
                                   ),
                                 ),
-                                child: const Text(
-                                  "Update Password",
+                                child: Text(
+                                  'update_password'.tr,
                                   style: TextStyle(
                                     fontSize: 17,
                                     color: Colors.white,
@@ -295,16 +296,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       style: TextStyle(color: _onBg),
       validator: (value) {
         if (value == null || value.isEmpty) {
-          return "Required field";
+          return 'required_field'.tr;
         }
 
         if (controller == newPasswordController && value.length < 6) {
-          return "Minimum 6 characters";
+          return 'minimum_6_characters'.tr;
         }
 
         if (controller == confirmPasswordController &&
             value != newPasswordController.text) {
-          return "Passwords do not match";
+          return 'passwords_do_not_match'.tr;
         }
 
         return null;

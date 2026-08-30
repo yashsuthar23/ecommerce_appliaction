@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
@@ -116,8 +117,8 @@ class TermsPrivacyScreen extends StatelessWidget {
                       children: [
                         Text(
                           isPrivacy
-                              ? "Please read our privacy guidelines carefully. We value your trust and ensure your personal data remains fully protected."
-                              : "Please read the following information carefully. By using our services, you agree to comply with all terms, conditions, and policies outlined below.",
+                              ? 'privacy_intro'.tr
+                              : 'terms_intro'.tr,
                           style: TextStyle(
                             color: theme.onBgMuted,
                             height: 1.8,
@@ -142,7 +143,7 @@ class TermsPrivacyScreen extends StatelessWidget {
                               color: primary,
                             ),
                             label: Text(
-                              "Read More",
+                              'read_more'.tr,
                               style: TextStyle(
                                 color: primary,
                                 fontWeight: FontWeight.bold,
@@ -166,18 +167,18 @@ class TermsPrivacyScreen extends StatelessWidget {
     return [
       buildSection(
         theme,
-        "Data Collection",
-        "We safely collect personal details like your name, phone number, and address strictly to provide smooth delivery services and transaction handling.",
+        'data_collection_title'.tr,
+        'data_collection_body'.tr,
       ),
       buildSection(
         theme,
-        "Information Security",
-        "Your data security is top priority. We implement advanced standard encryption protocols to prevent unauthorized access or leaks.",
+        'info_security_title'.tr,
+        'info_security_body'.tr,
       ),
       buildSection(
         theme,
-        "Third Party Sharing",
-        "We never sell your data. Information is only shared with verified shipping providers or payment gateways required to fulfill your orders.",
+        'third_party_sharing_title'.tr,
+        'third_party_sharing_body'.tr,
       ),
     ];
   }
@@ -186,18 +187,18 @@ class TermsPrivacyScreen extends StatelessWidget {
     return [
       buildSection(
         theme,
-        "Our Delivery Services",
-        "We strive to provide reliable and timely delivery services. Delivery times may vary depending on location, weather conditions, and product availability.",
+        'delivery_services_title'.tr,
+        'delivery_services_body'.tr,
       ),
       buildSection(
         theme,
-        "Price & Availability",
-        "Prices are subject to change without notice. Product availability depends on current inventory levels and supplier conditions.",
+        'price_availability_title'.tr,
+        'price_availability_body'.tr,
       ),
       buildSection(
         theme,
-        "Copyright & Ownership",
-        "All logos, images, content, and materials displayed within the application are protected by copyright laws and remain the property of their respective owners.",
+        'copyright_ownership_title'.tr,
+        'copyright_ownership_body'.tr,
       ),
     ];
   }

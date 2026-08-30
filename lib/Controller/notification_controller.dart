@@ -10,7 +10,7 @@ class NotificationController extends GetxController {
 
   List<NotificationModel> get notifications => _notifications.reversed.toList();
 
-  int get unreadCount => _notifications.length;
+  int get unreadCount => _notifications.where((n) => !n.isRead).length;
 
   @override
   void onInit() {
@@ -38,6 +38,7 @@ class NotificationController extends GetxController {
     required String title,
     required String subtitle,
     String iconKey = "info",
+    int? orderNumber,
   }) {
     _notifications.add(
       NotificationModel(
@@ -45,8 +46,35 @@ class NotificationController extends GetxController {
         subtitle: subtitle,
         time: DateTime.now(),
         iconKey: iconKey,
+        isRead: false,
+        orderNumber: orderNumber,
       ),
     );
+    _saveToPrefs();
+  }
+
+  /// Mark a single notification read (called on tap).
+  void markAsRead(NotificationModel item) {
+    if (item.isRead) return;
+    item.isRead = true;
+    _notifications.refresh();
+    _saveToPrefs();
+  }
+
+  /// Mark a single notification back to unread (per-row menu).
+  void markAsUnread(NotificationModel item) {
+    if (!item.isRead) return;
+    item.isRead = false;
+    _notifications.refresh();
+    _saveToPrefs();
+  }
+
+  /// Mark everything read in one shot (the "Mark all read" action).
+  void markAllAsRead() {
+    for (final item in _notifications) {
+      item.isRead = true;
+    }
+    _notifications.refresh();
     _saveToPrefs();
   }
 

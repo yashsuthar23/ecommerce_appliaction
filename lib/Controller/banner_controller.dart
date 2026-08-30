@@ -23,7 +23,7 @@ class BannerController extends GetxController {
 
       bannerModel = BannerModel.fromJson(response.data);
     } catch (e) {
-      Get.snackbar("Error", e.toString());
+      Get.snackbar('error'.tr, e.toString());
     } finally {
       isLoading.value = false;
     }

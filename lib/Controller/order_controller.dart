@@ -15,6 +15,30 @@ class OrderController extends GetxController {
 
   List<Datum> get myOrderList => myOrders.value?.data ?? [];
 
+  /// Same per-user sequential order-number mapping as OrderScreen's
+  /// `_buildOrderNumberMap()` (oldest = #1), keyed by real `order.id`.
+  /// Kept here too so every notification references the same "#N" the
+  /// user sees on screen instead of the raw backend id.
+  Map<int, int> _buildOrderNumberMap() {
+    final sorted = List<Datum>.from(myOrderList)
+      ..sort((a, b) {
+        final aDate = a.createdAt ?? DateTime(2000);
+        final bDate = b.createdAt ?? DateTime(2000);
+        return aDate.compareTo(bDate);
+      });
+
+    final Map<int, int> numberMap = {};
+    for (int i = 0; i < sorted.length; i++) {
+      final id = sorted[i].id;
+      if (id != null) numberMap[id] = i + 1;
+    }
+    return numberMap;
+  }
+
+  int _displayNumberFor(int orderId) {
+    return _buildOrderNumberMap()[orderId] ?? orderId;
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -34,9 +58,6 @@ class OrderController extends GetxController {
     }
   }
 
-  /// Creates the order. Returns a map like {"order_id": ..., "payment_status": ...}
-  /// on success, or null on failure. Callers must check "payment_status" rather
-  /// than assuming a non-null result means payment was verified.
   Future<Map<String, dynamic>?> createOrder({
     required List<CartItem> cartItems,
     required dynamic address,
@@ -45,9 +66,6 @@ class OrderController extends GetxController {
     required int shippingId,
     required int stateId,
     String? paymentReference,
-    // Total discount (regular + bulk) applied at checkout, passed through
-    // to OrderApi so the placed order actually reflects what the user
-    // saw on the Payment Screen.
     double discount = 0,
   }) async {
     try {
@@ -67,6 +85,34 @@ class OrderController extends GetxController {
 
       if (result != null) {
         await loadMyOrders();
+
+        final rawOrderId = result["order_id"];
+        final orderId = rawOrderId is int
+            ? rawOrderId
+            : int.tryParse(rawOrderId.toString()) ?? 0;
+        final displayNumber = _displayNumberFor(orderId); // 🆕
+
+        final paymentStatus = (result["payment_status"] ?? "pending")
+            .toString()
+            .toLowerCase();
+
+        if (paymentStatus == "paid" || paymentStatus == "success") {
+          Get.find<NotificationController>().addNotification(
+            title: "Payment Successful",
+            subtitle: "Payment received for order #$displayNumber. "
+                "Your order has been placed.",
+            iconKey: "payment",
+            orderNumber: displayNumber, // 🆕
+          );
+        } else {
+          Get.find<NotificationController>().addNotification(
+            title: "Order Placed",
+            subtitle: "Your order #$displayNumber has been placed successfully.",
+            iconKey: "order_confirmed",
+            orderNumber: displayNumber, // 🆕
+          );
+        }
+
         return result;
       }
       errorMessage.value = "Order could not be placed. Please try again.";
@@ -79,8 +125,6 @@ class OrderController extends GetxController {
     }
   }
 
-  /// Asks the backend for the true payment status of an order.
-  /// Delegates entirely to OrderApi — no networking logic here.
   Future<String> checkPaymentStatus(int orderId) async {
     try {
       return await api.checkPaymentStatus(orderId);
@@ -99,13 +143,13 @@ class OrderController extends GetxController {
       if (success) {
         await loadMyOrders();
 
-        // ⭐ NEW: order cancelled → push a notification so it shows up on
-        // the Notification screen (NotificationController is registered
-        // as `permanent: true` in main.dart, so Get.find always resolves).
+        final displayNumber = _displayNumberFor(orderId); // 🆕
+
         Get.find<NotificationController>().addNotification(
           title: "Order Cancelled",
-          subtitle: "Your order #$orderId has been cancelled.",
+          subtitle: "Your order #$displayNumber has been cancelled.",
           iconKey: "order_cancelled",
+          orderNumber: displayNumber, // 🆕
         );
 
         return true;
@@ -128,6 +172,16 @@ class OrderController extends GetxController {
       final success = await api.reorder(orderId: orderId);
       if (success) {
         await loadMyOrders();
+
+        final displayNumber = _displayNumberFor(orderId); // 🆕
+
+        Get.find<NotificationController>().addNotification(
+          title: "Order Placed",
+          subtitle: "Order #$displayNumber has been placed again successfully.",
+          iconKey: "order_confirmed",
+          orderNumber: displayNumber, // 🆕
+        );
+
         return true;
       }
       errorMessage.value = "Reorder failed. Please try again.";

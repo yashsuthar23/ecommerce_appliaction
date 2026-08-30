@@ -146,7 +146,7 @@ class WishlistScreen extends StatelessWidget {
 
           Expanded(
             child: Text(
-              "My Wishlist",
+              'my_wishlist'.tr,
               style: TextStyle(
                 color: theme.onBg,
                 fontSize: 26,
@@ -163,7 +163,7 @@ class WishlistScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                "${controller.wishlist.length} Items",
+                "${controller.wishlist.length} ${'items_count'.tr}",
                 style: TextStyle(
                   color: primary,
                   fontWeight: FontWeight.bold,
@@ -244,7 +244,7 @@ class WishlistScreen extends StatelessWidget {
                   const SizedBox(height: 10),
 
                   Text(
-                    "₹${item.discountPrice.toStringAsFixed(0)}",
+                    "\$${item.discountPrice.toStringAsFixed(0)}",
                     style: TextStyle(
                       color: primary,
                       fontSize: 24,
@@ -267,8 +267,8 @@ class WishlistScreen extends StatelessWidget {
                     ),
                     child: Text(
                       item.stock > 0
-                          ? "In Stock (${item.stock})"
-                          : "Out of Stock",
+                          ? "${'in_stock_count'.tr} (${item.stock})"
+                          : 'out_of_stock'.tr,
                       style: TextStyle(
                         color: item.stock > 0
                             ? Colors.greenAccent
@@ -295,8 +295,8 @@ class WishlistScreen extends StatelessWidget {
                       onPressed: () {
                         Get.to(() => ProductDetailsScreen(productId: item.id));
                       },
-                      child: const Text(
-                        "View Product",
+                      child: Text(
+                        'view_product'.tr,
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -333,7 +333,7 @@ class WishlistScreen extends StatelessWidget {
             const SizedBox(height: 25),
 
             Text(
-              "Wishlist is Empty",
+              'wishlist_empty'.tr,
               style: TextStyle(
                 color: theme.onBg,
                 fontSize: 24,
@@ -344,7 +344,7 @@ class WishlistScreen extends StatelessWidget {
             const SizedBox(height: 10),
 
             Text(
-              "Save your favourite products\nand access them anytime.",
+              'wishlist_empty_desc'.tr,
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.onBgMuted, fontSize: 15),
             ),

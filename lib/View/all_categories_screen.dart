@@ -260,8 +260,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
           });
 
           Get.snackbar(
-            "Voice Search",
-            "Couldn't hear that. Please try again.",
+            'voice_search'.tr,
+            'couldnt_hear_try_again'.tr,
             snackPosition: SnackPosition.BOTTOM,
             backgroundColor: cardBg,
             colorText: Colors.white,
@@ -278,8 +278,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
   Future<void> _toggleVoiceSearch() async {
     if (!_speechAvailable) {
       Get.snackbar(
-        "Voice Search Unavailable",
-        "Please enable microphone permission to use voice search.",
+        'voice_search_unavailable'.tr,
+        'enable_mic_permission'.tr,
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: cardBg,
         colorText: Colors.white,
@@ -457,7 +457,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                                     horizontal: 20,
                                   ),
                                   child: Text(
-                                    "Shop by Category",
+                                    'shop_by_category'.tr,
                                     style: TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.bold,
@@ -517,8 +517,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
               size: 24,
             ),
             hintText: _isListening
-                ? "Listening..."
-                : "Search brands, categories, products...",
+                ? 'listening'.tr
+                : 'search_brands_categories'.tr,
             hintStyle: TextStyle(color: _onBgFaint, fontSize: 14),
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
@@ -608,8 +608,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                           color: Colors.redAccent,
                           borderRadius: BorderRadius.circular(7),
                         ),
-                        child: const Text(
-                          "LIMITED TIME",
+                        child: Text(
+                          'limited_time'.tr,
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 9,
@@ -624,7 +624,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                       Flexible(
                         child: Obx(
                           () => Text(
-                            "Ends in: ${flashSaleController.formattedTime}",
+                            'ends_in'.trParams({'time': flashSaleController.formattedTime}),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -641,8 +641,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                   const SizedBox(height: 9),
 
                   // TITLE
-                  const Text(
-                    "Mega Sale Live! 🔥",
+                  Text(
+                    'mega_sale_live'.tr,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -657,7 +657,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
 
                   // DESCRIPTION
                   Text(
-                    "Get up to 60% off on premium devices, apparel, and lifestyle items.",
+                    'flash_sale_desc'.tr,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -703,8 +703,8 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: const Text(
-                          "Grab Now",
+                        child: Text(
+                          'grab_now'.tr,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -754,7 +754,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Categories",
+                  'categories'.tr,
                   style: TextStyle(
                     color: _onBg,
                     fontSize: 26,
@@ -763,7 +763,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "Discover absolute best deals today",
+                  'discover_best_deals'.tr,
                   style: TextStyle(color: _onBgMuted, fontSize: 12),
                 ),
               ],
@@ -1048,7 +1048,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
       if (categoryController.categoryList.isEmpty) {
         return _animatedEmptyState(
           Text(
-            "No Categories Found",
+            'no_categories_found'.tr,
             style: TextStyle(color: _onBg, fontSize: 16),
           ),
         );
@@ -1066,7 +1066,7 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen>
       if (filteredCategories.isEmpty) {
         return _animatedEmptyState(
           Text(
-            'No categories match "$searchQuery"',
+            'no_categories_match'.trParams({'query': searchQuery}),
             style: TextStyle(color: _onBgMuted, fontSize: 15),
             textAlign: TextAlign.center,
           ),
@@ -1414,7 +1414,7 @@ class _CategoryCardContentState extends State<_CategoryCardContent> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          "Explore",
+                          'explore'.tr,
                           style: TextStyle(
                             color: widget.primary,
                             fontSize: 11,

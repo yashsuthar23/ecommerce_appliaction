@@ -89,7 +89,7 @@ class ProfileController extends GetxController {
         selectedImage.value = File(pickedFile.path);
       }
     } catch (e) {
-      Get.snackbar("Error", "Failed to pick image: $e");
+      Get.snackbar('error'.tr, 'failed_to_pick_image'.trParams({'error': '$e'}));
     }
   }
 

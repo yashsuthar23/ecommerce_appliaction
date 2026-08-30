@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
@@ -190,35 +191,35 @@ class PrivacyPolicyScreen extends StatelessWidget {
                           children: [
                             _section(
                               theme,
-                              isPrivacy ? "Security & Privacy" : "Terms & Conditions",
+                              isPrivacy ? 'security_privacy_title'.tr : 'terms_conditions'.tr,
                               isPrivacy
-                                  ? "Your privacy is important to us. We protect your information and ensure a safe shopping experience while using our application."
-                                  : "By using this application you agree to follow all policies, terms and conditions provided by our platform.",
+                                  ? 'security_privacy_body'.tr
+                                  : 'terms_conditions_body'.tr,
                             ),
                             _section(
                               theme,
-                              "Consent",
-                              "By using our application, you consent to our policies and agree to the collection and use of information according to these terms.",
+                              'consent_title'.tr,
+                              'consent_body'.tr,
                             ),
                             _section(
                               theme,
-                              "Personal Information",
-                              "We may collect your name, email address, phone number, billing address and shipping details to process orders efficiently.",
+                              'personal_info_title'.tr,
+                              'personal_info_body'.tr,
                             ),
                             _section(
                               theme,
-                              "Data Usage",
-                              "Collected data helps us improve services, personalize your experience, process transactions and provide customer support.",
+                              'data_usage_title'.tr,
+                              'data_usage_body'.tr,
                             ),
                             _section(
                               theme,
-                              "Price & Availability",
-                              "Product prices and availability are subject to change without notice. We reserve the right to update information anytime.",
+                              'price_availability_title'.tr,
+                              'price_availability_body2'.tr,
                             ),
                             _section(
                               theme,
-                              "Copyright",
-                              "All content including logos, designs, images and text belongs to the company and is protected by copyright laws.",
+                              'copyright_title'.tr,
+                              'copyright_body2'.tr,
                             ),
                             const SizedBox(height: 20),
                             SizedBox(
@@ -233,8 +234,8 @@ class PrivacyPolicyScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(18),
                                   ),
                                 ),
-                                child: const Text(
-                                  "Read More",
+                                child: Text(
+                                  'read_more'.tr,
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,

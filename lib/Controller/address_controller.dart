@@ -94,7 +94,7 @@ class AddressController extends GetxController {
       await loadToken();
 
       if (token.isEmpty) {
-        Get.snackbar("Error", "Token not found");
+        Get.snackbar('error'.tr, 'token_not_found'.tr);
         return false;
       }
 
@@ -106,7 +106,7 @@ class AddressController extends GetxController {
 
       if (response.status) {
         address.value = response.data;
-        Get.snackbar("Success", response.message);
+        Get.snackbar('success'.tr, response.message);
         return true;
       }
 
@@ -116,7 +116,7 @@ class AddressController extends GetxController {
       return false;
     } catch (e) {
       print("SAVE ADDRESS EXCEPTION => $e");
-      Get.snackbar("Error", e.toString());
+      Get.snackbar('error'.tr, e.toString());
 
       return false;
     } finally {

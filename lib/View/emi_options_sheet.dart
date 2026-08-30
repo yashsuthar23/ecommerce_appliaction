@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
@@ -378,8 +379,8 @@ class _EmiOptionsSheetState
               children: [
                 Text(
                   _noCostOnly
-                      ? 'No Cost EMI'
-                      : 'EMI Options',
+                      ? 'no_cost_emi'.tr
+                      : 'emi_options'.tr,
                   style: TextStyle(
                     color: _primaryText,
                     fontSize: 18,
@@ -391,7 +392,7 @@ class _EmiOptionsSheetState
                 const SizedBox(height: 3),
 
                 Text(
-                  'Product price ₹${widget.productPrice.toStringAsFixed(0)}',
+                  'Product price \$${widget.productPrice.toStringAsFixed(0)}',
                   style: TextStyle(
                     color: _mutedText,
                     fontSize: 11.5,
@@ -468,7 +469,7 @@ class _EmiOptionsSheetState
                 CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'No Cost EMI',
+                    'no_cost_emi'.tr,
                     style: TextStyle(
                       color: _primaryText,
                       fontSize: 13,
@@ -480,7 +481,7 @@ class _EmiOptionsSheetState
                   const SizedBox(height: 2),
 
                   Text(
-                    'Show only zero-interest plans',
+                    'show_only_zero_interest'.tr,
                     style: TextStyle(
                       color: _mutedText,
                       fontSize: 10.5,
@@ -606,7 +607,7 @@ class _EmiOptionsSheetState
                                 top: 3,
                               ),
                               child: Text(
-                                'Processing Fee ₹${bank.processingFee!.toStringAsFixed(0)}',
+                                'Processing Fee \$${bank.processingFee!.toStringAsFixed(0)}',
                                 maxLines: 1,
                                 overflow:
                                 TextOverflow.ellipsis,
@@ -863,7 +864,7 @@ class _EmiOptionsSheetState
 
                           Text(
                             plan.noCost
-                                ? 'No interest'
+                                ? 'no_interest'.tr
                                 : '${plan.interestRate.toStringAsFixed(1)}% p.a.',
                             style: TextStyle(
                               color: plan.noCost
@@ -902,7 +903,7 @@ class _EmiOptionsSheetState
                           BorderRadius.circular(5),
                         ),
                         child: Text(
-                          'No Cost',
+                          'no_cost'.tr,
                           style: TextStyle(
                             color: kPrimary,
                             fontSize: 10,
@@ -913,7 +914,7 @@ class _EmiOptionsSheetState
                       ),
 
                     Text(
-                      '₹${plan.emiAmount.toStringAsFixed(0)}',
+                      '\$${plan.emiAmount.toStringAsFixed(0)}',
                       style: TextStyle(
                         color: _primaryText,
                         fontSize: 13,
@@ -975,8 +976,8 @@ class _EmiOptionsSheetState
 
             Text(
               _noCostOnly
-                  ? 'No Cost EMI available'
-                  : 'No EMI options available',
+                  ? 'no_cost_emi_available'.tr
+                  : 'no_emi_options_available'.tr,
               textAlign:
               TextAlign.center,
               style: TextStyle(
@@ -991,8 +992,8 @@ class _EmiOptionsSheetState
 
             Text(
               _noCostOnly
-                  ? 'Try turning off the No Cost EMI filter.'
-                  : 'Please try again later.',
+                  ? 'try_turning_off_no_cost_filter'.tr
+                  : 'please_try_again_later'.tr,
               textAlign:
               TextAlign.center,
               style: TextStyle(
@@ -1064,7 +1065,7 @@ class _EmiOptionsSheetState
 
                 Flexible(
                   child: Text(
-                    'Confirm ₹${plan.emiAmount.toStringAsFixed(0)}/mo · ${bank.name}',
+                    'Confirm \$${plan.emiAmount.toStringAsFixed(0)}/mo · ${bank.name}',
                     maxLines: 1,
                     overflow:
                     TextOverflow.ellipsis,

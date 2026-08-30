@@ -1047,7 +1047,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13.5,
                               ),
-                              child: const Center(child: Text("Active Orders")),
+                              child:  Center(child: Text('active_orders'.tr)),
                             ),
                           ),
                         ),
@@ -1077,7 +1077,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13.5,
                               ),
-                              child: const Center(child: Text("Order History")),
+                              child:  Center(child: Text('order_history'.tr)),
                             ),
                           ),
                         ),
@@ -1108,7 +1108,7 @@ class _OrderScreenState extends State<OrderScreen> {
                               fontSize: 14,
                             ),
                             decoration: InputDecoration(
-                              hintText: "Search Orders...",
+                              hintText: 'search_orders_hint'.tr,
                               hintStyle: TextStyle(
                                 color: _onBgFainter,
                                 fontSize: 14,
@@ -1280,7 +1280,7 @@ class _OrderScreenState extends State<OrderScreen> {
                                         const Spacer(),
 
                                         _infoCell(
-                                          "Order #",
+                                          "Order ",
                                           "$displayNumber",
                                           alignEnd: true,
                                         ),

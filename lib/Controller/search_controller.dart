@@ -23,7 +23,7 @@ class SearchController extends GetxController {
 
       searchList.assignAll(products);
     } catch (e) {
-      Get.snackbar("Error", e.toString());
+      Get.snackbar('error'.tr, e.toString());
     } finally {
       isLoading.value = false;
     }

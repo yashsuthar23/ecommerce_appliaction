@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'login_screen.dart';
 
 /// Small immutable bundle of the colors that change between light/dark mode.
@@ -213,7 +214,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                 ),
                                 const SizedBox(height: 30),
                                 Text(
-                                  "Reset Password",
+                                  'reset_password_title'.tr,
                                   style: TextStyle(
                                     color: theme.onBg,
                                     fontSize: 32,
@@ -222,7 +223,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  "Create a strong new password for your account",
+                                  'create_strong_new_password'.tr,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: theme.onBgMuted,
@@ -246,7 +247,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                       _passwordField(
                                         theme: theme,
                                         controller: passwordController,
-                                        hint: "New Password",
+                                        hint: 'new_password'.tr,
                                         obscure: hidePassword,
                                         onToggle: () {
                                           setState(() {
@@ -255,10 +256,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                         },
                                         validator: (value) {
                                           if (value == null || value.isEmpty) {
-                                            return "Please enter a new password";
+                                            return 'please_enter_new_password'.tr;
                                           }
                                           if (value.length < 6) {
-                                            return "Password must be at least 6 characters";
+                                            return 'password_min_6_chars'.tr;
                                           }
                                           return null;
                                         },
@@ -267,7 +268,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                       _passwordField(
                                         theme: theme,
                                         controller: confirmPasswordController,
-                                        hint: "Confirm Password",
+                                        hint: 'confirm_password'.tr,
                                         obscure: hideConfirmPassword,
                                         onToggle: () {
                                           setState(() {
@@ -276,10 +277,10 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                         },
                                         validator: (value) {
                                           if (value == null || value.isEmpty) {
-                                            return "Please confirm your password";
+                                            return 'please_confirm_password'.tr;
                                           }
                                           if (value != passwordController.text) {
-                                            return "Passwords do not match";
+                                            return 'passwords_do_not_match'.tr;
                                           }
                                           return null;
                                         },
@@ -302,8 +303,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                           // stay white for contrast — not
                                           // theme.onBg, which would go dark
                                           // (and unreadable) in light mode.
-                                          child: const Text(
-                                            "Reset Password",
+                                          child: Text(
+                                            'reset_password_title'.tr,
                                             style: TextStyle(
                                               color: Colors.white,
                                               fontSize: 17,
@@ -318,8 +319,8 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                                 const SizedBox(height: 25),
                                 TextButton(
                                   onPressed: () => Navigator.pop(context),
-                                  child: const Text(
-                                    "Back to Login",
+                                  child: Text(
+                                    'back_to_login'.tr,
                                     style: TextStyle(
                                       color: Color(0xFF2EE6D6),
                                       fontWeight: FontWeight.w600,

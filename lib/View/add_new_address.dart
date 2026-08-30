@@ -399,7 +399,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       if (!serviceEnabled) {
         setState(() {
           _fetchingGps = false;
-          _mapError = "Please enable location services";
+          _mapError = 'please_enable_location_services'.tr;
         });
         return;
       }
@@ -410,7 +410,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
         if (permission == LocationPermission.denied) {
           setState(() {
             _fetchingGps = false;
-            _mapError = "Location permission denied";
+            _mapError = 'location_permission_denied'.tr;
           });
           return;
         }
@@ -420,7 +420,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
         setState(() {
           _fetchingGps = false;
           _mapError =
-          "Location permission permanently denied. Enable it from app settings.";
+          'location_permission_denied_permanently'.tr;
         });
         return;
       }
@@ -448,7 +448,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       if (!mounted) return;
       setState(() {
         _fetchingGps = false;
-        _mapError = "Could not fetch current location";
+        _mapError = 'could_not_fetch_current_location'.tr;
       });
     }
   }
@@ -465,7 +465,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
 
     if (enteredAddress1.isEmpty && enteredZip.isEmpty && enteredCity.isEmpty) {
       if (!silent) {
-        setState(() => _mapError = "Enter an address, pincode, or city first");
+        setState(() => _mapError = 'enter_address_pincode_city_first'.tr);
       }
       return;
     }
@@ -474,7 +474,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       final pincodeRegex = RegExp(r'^[1-9][0-9]{5}$');
       if (!pincodeRegex.hasMatch(enteredZip)) {
         if (!silent) {
-          setState(() => _mapError = "Enter a valid 6-digit pincode");
+          setState(() => _mapError = 'enter_valid_6_digit_pincode'.tr);
         }
         return;
       }
@@ -500,7 +500,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
             enteredAddress1,
             enteredCity,
             enteredZip,
-            "India",
+            'india'.tr,
           ].where((e) => e.isNotEmpty).join(", "),
         if (enteredZip.isNotEmpty) "$enteredZip, India",
         if (enteredCity.isNotEmpty) "$enteredCity, India",
@@ -533,7 +533,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       if (lat == null || lng == null) {
         setState(() {
           _resolvingPin = false;
-          if (!silent) _mapError = "Could not locate this address on map";
+          if (!silent) _mapError = 'could_not_locate_address_map'.tr;
         });
         return;
       }
@@ -546,7 +546,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       if (!mounted) return;
       setState(() {
         _resolvingPin = false;
-        if (!silent) _mapError = "Could not locate this address. Try again.";
+        if (!silent) _mapError = 'could_not_locate_address_retry'.tr;
       });
     }
   }
@@ -563,7 +563,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
         shipAddress2: shipAddress2.text.trim(),
         shipCity: city.text.trim(),
         shipZip: zip.text.trim(),
-        shipCountry: "India",
+        shipCountry: 'india'.tr,
         // Amazon/Flipkart-style: a single address is shown and used to the
         // user, so billing is always mirrored from shipping. There's no
         // separate billing UI in this screen.
@@ -571,7 +571,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
         billAddress2: shipAddress2.text.trim(),
         billCity: city.text.trim(),
         billZip: zip.text.trim(),
-        billCountry: "India",
+        billCountry: 'india'.tr,
       ),
     );
 
@@ -664,7 +664,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                                   flex: 3,
                                   child: _field(
                                     city,
-                                    "City",
+                                    'city'.tr,
                                     Icons.location_on_outlined,
                                   ),
                                 ),
@@ -673,7 +673,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                                   flex: 2,
                                   child: _field(
                                     zip,
-                                    "Pincode",
+                                    'pincode'.tr,
                                     Icons.pin_drop_outlined,
                                     TextInputType.number,
                                         (_) => _locateFromTypedAddress(),
@@ -699,8 +699,8 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                                   ),
                                   icon:
                                   const Icon(Icons.map_outlined, size: 16),
-                                  label: const Text(
-                                    "Locate this on map",
+                                  label: Text(
+                                    'locate_this_on_map'.tr,
                                     style:
                                     TextStyle(fontWeight: FontWeight.w600),
                                   ),
@@ -758,8 +758,8 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                                           strokeWidth: 2.5,
                                         ),
                                       )
-                                          : const Text(
-                                        "Save Address",
+                                          : Text(
+                                        'save_address'.tr,
                                         key: ValueKey('save_text'),
                                         style: TextStyle(
                                           color: Colors.white,
@@ -813,7 +813,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              "Set delivery location",
+              'set_delivery_location'.tr,
               style: TextStyle(
                 color: _onBg,
                 fontSize: 20,
@@ -933,7 +933,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                       color: primary,
                     ),
                   ),
-                  label: "Locating...",
+                  label: 'locating'.tr,
                 ),
               ),
 
@@ -978,7 +978,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
                       Expanded(
                         child: Text(
                           "This looks like a simulated location, not your real GPS. "
-                              "Please verify or type your address manually.",
+                              'please_verify_address_manually'.tr,
                           style: const TextStyle(
                             color: Colors.orangeAccent,
                             fontSize: 12,
@@ -1131,7 +1131,7 @@ class _AddNewAddressScreenState extends State<AddNewAddressScreen>
       validator: required
           ? (value) {
         if (value == null || value.trim().isEmpty) {
-          return "Required";
+          return 'required'.tr;
         }
         return null;
       }

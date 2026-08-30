@@ -225,7 +225,7 @@ class _AddressScreenState extends State<AddressScreen>
                                   vertical: 10,
                                 ),
                                 child: Text(
-                                  "SAVED ADDRESS",
+                                  'saved_address'.tr,
                                   style: TextStyle(
                                     color: _onBgFaint,
                                     fontSize: 12.5,
@@ -239,7 +239,7 @@ class _AddressScreenState extends State<AddressScreen>
                               _animatedAddressCard(
                                 delay: 0,
                                 child: _flipkartAddressCard(
-                                  tag: "Home",
+                                  tag: 'home_tag'.tr,
                                   name: address.shipAddress1,
                                   landmark: address.shipAddress2,
                                   cityZip: _cityZip(
@@ -258,7 +258,7 @@ class _AddressScreenState extends State<AddressScreen>
                                 _animatedAddressCard(
                                   delay: 120,
                                   child: _flipkartAddressCard(
-                                    tag: "Billing",
+                                    tag: 'billing_tag'.tr,
                                     name: address.billAddress1,
                                     landmark: address.billAddress2,
                                     cityZip: _cityZip(
@@ -327,7 +327,7 @@ class _AddressScreenState extends State<AddressScreen>
           Expanded(
             child: Center(
               child: Text(
-                "Manage Addresses",
+                'manage_addresses'.tr,
                 style: TextStyle(
                   color: _onBg,
                   fontSize: 22,
@@ -453,12 +453,12 @@ class _AddressScreenState extends State<AddressScreen>
           ),
           const SizedBox(height: 15),
           Text(
-            "No Address Found",
+            'no_address_found'.tr,
             style: TextStyle(color: _onBg, fontSize: 18),
           ),
           const SizedBox(height: 6),
           Text(
-            "Add a delivery address to continue",
+            'add_delivery_address_continue'.tr,
             style: TextStyle(color: _onBgFaint, fontSize: 13),
           ),
         ],
@@ -544,7 +544,7 @@ class _AddressScreenState extends State<AddressScreen>
                     if (isDefault) ...[
                       const SizedBox(width: 8),
                       Text(
-                        "DEFAULT",
+                        'default_tag'.tr,
                         style: TextStyle(
                           color: _onBgFainter,
                           fontSize: 10,
@@ -596,7 +596,7 @@ class _AddressScreenState extends State<AddressScreen>
                   children: [
                     _pillAction(
                       icon: Icons.edit_outlined,
-                      label: "Edit",
+                      label: 'edit'.tr,
                       onTap: _openAddNewAddress,
                     ),
                   ],
@@ -701,7 +701,7 @@ class _AddressScreenState extends State<AddressScreen>
           color: primary,
         ),
         label: Text(
-          "ADD NEW ADDRESS",
+          'add_new_address'.tr,
           style: TextStyle(
             color: primary,
             fontWeight: FontWeight.bold,

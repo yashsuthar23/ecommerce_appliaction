@@ -9,6 +9,8 @@ import '../Controller/order_controller.dart';
 import '../Controller/profile_controller.dart';
 import '../Controller/wishlist_controller.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/language_controller.dart';
+import '../Controller/app_translations.dart';
 
 // Used by CategoryScreen (and any other screen that needs to know when it
 // becomes visible again after a pushed screen is popped, e.g. to refresh
@@ -26,6 +28,7 @@ void main() {
   Get.put(AddressController(), permanent: true);
   Get.put(ThemeController(), permanent: true);
   Get.put(NotificationController(), permanent: true);
+  Get.put(LanguageController(), permanent: true);
   runApp(const MyApp());
 }
 
@@ -44,6 +47,10 @@ class MyApp extends StatelessWidget {
         theme: ThemeController.to.lightTheme,
 
         darkTheme: ThemeController.to.darkTheme,
+
+        translations: AppTranslations(),
+        locale: LanguageController.to.locale.value,
+        fallbackLocale: LanguageController.defaultLocale,
 
         home: const SplashScreen(),
       ),

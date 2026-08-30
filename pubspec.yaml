@@ -38,7 +38,7 @@ dependencies:
   get_storage:
   shimmer:
   provider:
-  share_plus:
+  share_plus: ^11.0.0
   url_launcher:
   qr_flutter:
   camera:
@@ -59,7 +59,7 @@ dependencies:
   file_selector:
   cupertino_icons: ^1.0.8
   path_provider:
-  open_filex:
+  open_filex: ^4.5.0
 
 
 dev_dependencies:

@@ -316,11 +316,11 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
     if (value <= 0) {
       label = "";
     } else if (value <= 0.4) {
-      label = "Weak";
+      label = 'weak'.tr;
     } else if (value <= 0.7) {
-      label = "Medium";
+      label = 'medium'.tr;
     } else {
-      label = "Strong";
+      label = 'strong'.tr;
     }
 
     if (!mounted) return;
@@ -440,7 +440,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                         child: SlideTransition(
                           position: _titleSlide,
                           child: Text(
-                            "E-Commerce",
+                            'app_tagline'.tr,
                             style: TextStyle(
                               color: _onBg,
                               fontSize: 32,
@@ -457,7 +457,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                         child: SlideTransition(
                           position: _welcomeSlide,
                           child: Text(
-                            isLogin ? "Welcome Back 👋" : "Create Your Account",
+                            isLogin ? 'welcome_back'.tr : 'create_your_account'.tr,
                             style: TextStyle(color: _onBgMuted, fontSize: 15),
                           ),
                         ),
@@ -622,7 +622,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       key: const ValueKey("login"),
       children: [
         _field(0, _textField(
-          hint: "Email Address",
+          hint: 'email_address'.tr,
           icon: Icons.email_outlined,
           controller: loginController.emailController,
           keyboardType: TextInputType.emailAddress,
@@ -632,7 +632,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         const SizedBox(height: 16),
 
         _field(1, _textField(
-          hint: "Password",
+          hint: 'password'.tr,
           icon: Icons.lock_outline,
           controller: loginController.passwordController,
           isPassword: true,
@@ -667,7 +667,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    "Remember Me",
+                    'remember_me'.tr,
                     style: TextStyle(color: _onBgFaint, fontSize: 13),
                   ),
                 ],
@@ -684,7 +684,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                     vertical: 5,
                   ),
                   child: Text(
-                    "Forgot Password?",
+                    'forgot_password'.tr,
                     style: TextStyle(
                       color: _onBg,
                       fontWeight: FontWeight.w600,
@@ -700,7 +700,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
 
         Obx(
               () => _field(3, _primaryButton(
-            title: "Login",
+            title: 'login'.tr,
             loading: loginController.isLoading.value,
             pressed: loginButtonPressed,
             onPressStart: () => setState(() => loginButtonPressed = true),
@@ -711,15 +711,15 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
               loginController.passwordController.text.trim();
 
               if (email.isEmpty) {
-                Get.snackbar("Error", "Please enter email");
+                Get.snackbar('error'.tr, 'please_enter_email'.tr);
                 return;
               }
               if (!GetUtils.isEmail(email)) {
-                Get.snackbar("Error", "Please enter a valid email");
+                Get.snackbar('error'.tr, 'please_enter_valid_email'.tr);
                 return;
               }
               if (password.isEmpty) {
-                Get.snackbar("Error", "Please enter password");
+                Get.snackbar('error'.tr, 'please_enter_password'.tr);
                 return;
               }
 
@@ -731,8 +731,8 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         const SizedBox(height: 25),
 
         _animatedBottomText(
-          text: "Don't have an account? ",
-          action: "Register",
+          text: 'dont_have_account'.tr,
+          action: 'register'.tr,
           onTap: () => _changeMode(false),
         ),
       ],
@@ -748,7 +748,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       key: const ValueKey("register"),
       children: [
         _field(0, _textField(
-          hint: "Full Name",
+          hint: 'full_name'.tr,
           icon: Icons.person_outline,
           controller: registerController.nameController,
           autofillHints: const [AutofillHints.name],
@@ -757,7 +757,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         const SizedBox(height: 16),
 
         _field(1, _textField(
-          hint: "Phone Number",
+          hint: 'phone_number'.tr,
           icon: Icons.phone_outlined,
           keyboardType: TextInputType.phone,
           autofillHints: const [AutofillHints.telephoneNumber],
@@ -844,7 +844,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         const SizedBox(height: 16),
 
         _field(4, _textField(
-          hint: "Confirm Password",
+          hint: 'confirm_password'.tr,
           icon: Icons.lock_outline,
           controller: registerController.confirmPasswordController,
           isPassword: true,
@@ -897,9 +897,9 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                           fontSize: 13,
                         ),
                         children: [
-                          const TextSpan(text: "I agree to the "),
+                          TextSpan(text: 'i_agree_to_the'.tr),
                           TextSpan(
-                            text: "Terms & Conditions",
+                            text: 'terms_conditions'.tr,
                             style: TextStyle(
                               color: primary,
                               fontWeight: FontWeight.bold,
@@ -919,7 +919,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
 
         Obx(
               () => _field(6, _primaryButton(
-            title: "Create Account",
+            title: 'create_account'.tr,
             loading: registerController.isLoading.value,
             pressed: registerButtonPressed,
             onPressStart: () => setState(() => registerButtonPressed = true),
@@ -936,44 +936,44 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                   .trim();
 
               if (name.isEmpty) {
-                Get.snackbar("Error", "Please enter full name",
+                Get.snackbar('error'.tr, 'please_enter_full_name'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (mobile.isEmpty) {
-                Get.snackbar("Error", "Please enter phone number",
+                Get.snackbar('error'.tr, 'please_enter_phone_number'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (!RegExp(r'^[0-9]{10}$').hasMatch(mobile)) {
                 Get.snackbar(
-                    "Error", "Please enter a valid 10-digit mobile number",
+                    'error'.tr, 'please_enter_valid_mobile'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (email.isEmpty) {
-                Get.snackbar("Error", "Please enter email",
+                Get.snackbar('error'.tr, 'please_enter_email'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (!GetUtils.isEmail(email)) {
-                Get.snackbar("Error", "Please enter a valid email",
+                Get.snackbar('error'.tr, 'please_enter_valid_email'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (password.isEmpty) {
-                Get.snackbar("Error", "Please enter password",
+                Get.snackbar('error'.tr, 'please_enter_password'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (password != confirmPassword) {
-                Get.snackbar("Error", "Passwords do not match",
+                Get.snackbar('error'.tr, 'passwords_do_not_match'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
               if (!acceptTerms) {
-                Get.snackbar("Error",
-                    "Please accept the Terms & Conditions to continue",
+                Get.snackbar('error'.tr,
+                    'please_accept_terms'.tr,
                     snackPosition: SnackPosition.BOTTOM);
                 return;
               }
@@ -986,8 +986,8 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         const SizedBox(height: 25),
 
         _animatedBottomText(
-          text: "Already have an account? ",
-          action: "Login",
+          text: 'already_have_account'.tr,
+          action: 'login'.tr,
           onTap: () => _changeMode(true),
         ),
       ],
@@ -1020,11 +1020,11 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       child: Row(
         children: [
           _toggleButton(
-              title: "Login",
+              title: 'login'.tr,
               selected: isLogin,
               onTap: () => _changeMode(true)),
           _toggleButton(
-              title: "Register",
+              title: 'register'.tr,
               selected: !isLogin,
               onTap: () => _changeMode(false)),
         ],

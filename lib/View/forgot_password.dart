@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:flutter/services.dart';
 
 import 'otp_screen.dart';
@@ -211,7 +212,7 @@ class _ForgotPasswordScreenState
                         // ========================================
 
                         Text(
-                          'Forgot Password',
+                          'forgot_password_title'.tr,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: _backgroundText,
@@ -256,8 +257,8 @@ class _ForgotPasswordScreenState
                           onPressed: () {
                             Navigator.pop(context);
                           },
-                          child: const Text(
-                            'Back to Login',
+                          child: Text(
+                            'back_to_login'.tr,
                             style: TextStyle(
                               color: kPrimaryLight,
                               fontWeight:
@@ -402,7 +403,7 @@ class _ForgotPasswordScreenState
           // ==============================================
 
           Text(
-            'Mobile Number',
+            'mobile_number'.tr,
             style: TextStyle(
               color: _backgroundText,
               fontWeight: FontWeight.w600,
@@ -434,11 +435,11 @@ class _ForgotPasswordScreenState
                   value?.trim() ?? '';
 
               if (phone.isEmpty) {
-                return 'Please enter mobile number';
+                return 'please_enter_mobile_number'.tr;
               }
 
               if (phone.length != 10) {
-                return 'Enter valid 10 digit number';
+                return 'enter_valid_10_digit_number'.tr;
               }
 
               return null;
@@ -484,7 +485,7 @@ class _ForgotPasswordScreenState
                   const SizedBox(width: 8),
 
                   Text(
-                    'Send OTP',
+                    'send_otp'.tr,
                     style: TextStyle(
                       color: _isDark
                           ? Colors.white
@@ -510,7 +511,7 @@ class _ForgotPasswordScreenState
   InputDecoration _phoneInputDecoration() {
     return InputDecoration(
       counterText: '',
-      hintText: 'Enter mobile number',
+      hintText: 'enter_mobile_number'.tr,
       hintStyle: TextStyle(
         color: _backgroundMuted,
         fontSize: 14,

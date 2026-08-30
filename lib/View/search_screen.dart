@@ -277,8 +277,8 @@ class _SearchScreenState extends State<SearchScreen>
         }
 
         Get.snackbar(
-          "Voice Search",
-          "Couldn't hear that, try again.",
+          'voice_search'.tr,
+          'couldnt_hear_try_again2'.tr,
           snackPosition: SnackPosition.BOTTOM,
         );
       },
@@ -298,8 +298,8 @@ class _SearchScreenState extends State<SearchScreen>
 
       if (!_speechAvailable) {
         Get.snackbar(
-          "Voice Search",
-          "Microphone permission is required for voice search.",
+          'voice_search'.tr,
+          'microphone_permission_required'.tr,
           snackPosition: SnackPosition.BOTTOM,
         );
         return;
@@ -473,8 +473,8 @@ class _SearchScreenState extends State<SearchScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            "Filters",
+                           Text(
+                            'filters'.tr,
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 20,
@@ -489,7 +489,7 @@ class _SearchScreenState extends State<SearchScreen>
                               });
                             },
                             child: Text(
-                              "Clear All",
+                              'clear_all2'.tr,
                               style: TextStyle(
                                 color: primaryColor,
                                 fontWeight: FontWeight.w600,
@@ -501,8 +501,8 @@ class _SearchScreenState extends State<SearchScreen>
                       const SizedBox(height: 24),
 
                       // ---- Price Range ----
-                      const Text(
-                        "Price Range",
+                       Text(
+                        'price_range'.tr,
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -523,15 +523,15 @@ class _SearchScreenState extends State<SearchScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              "Selected Range",
+                             Text(
+                              'selected_range'.tr,
                               style: TextStyle(
                                 color: Colors.white54,
                                 fontSize: 12,
                               ),
                             ),
                             Text(
-                              "₹${tempRange.start.toInt()} - ₹${tempRange.end.toInt()}",
+                              "\$${tempRange.start.toInt()} - \$${tempRange.end.toInt()}",
                               style: TextStyle(
                                 color: primaryColor,
                                 fontWeight: FontWeight.bold,
@@ -560,8 +560,8 @@ class _SearchScreenState extends State<SearchScreen>
                           activeColor: primaryColor,
                           inactiveColor: Colors.white.withOpacity(.15),
                           labels: RangeLabels(
-                            "₹${tempRange.start.toInt()}",
-                            "₹${tempRange.end.toInt()}",
+                            "\$${tempRange.start.toInt()}",
+                            "\$${tempRange.end.toInt()}",
                           ),
                           onChanged: (values) =>
                               setSheetState(() => tempRange = values),
@@ -570,8 +570,8 @@ class _SearchScreenState extends State<SearchScreen>
                       const SizedBox(height: 24),
 
                       // ---- Minimum Rating: 2x2 grid ----
-                      const Text(
-                        "Minimum Rating",
+                       Text(
+                        'minimum_rating'.tr,
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -652,8 +652,8 @@ class _SearchScreenState extends State<SearchScreen>
                             });
                             Get.back();
                           },
-                          child: const Text(
-                            "Apply Filters",
+                          child:  Text(
+                            'apply_filters'.tr,
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 16,
@@ -704,8 +704,8 @@ class _SearchScreenState extends State<SearchScreen>
                     ),
                   ),
                 ),
-                const Text(
-                  "Sort By",
+                 Text(
+                  'sort_by'.tr,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -824,7 +824,7 @@ class _SearchScreenState extends State<SearchScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            "Search Products",
+                            'search_products_title'.tr,
                             style: TextStyle(
                               color: _onBg,
                               fontSize: 22,
@@ -833,7 +833,7 @@ class _SearchScreenState extends State<SearchScreen>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            "Find your favorite products",
+                            'find_favorite_products'.tr,
                             style: TextStyle(
                               color: _onBgMuted,
                               fontSize: 12,
@@ -893,7 +893,7 @@ class _SearchScreenState extends State<SearchScreen>
                               ? (_liveVoiceText.value.isEmpty
                               ? "Listening..."
                               : _liveVoiceText.value)
-                              : "Search for products, brands and more",
+                              : 'search_hint_products_brands'.tr,
                           hintStyle: TextStyle(
                             color: _onBgFaint,
                             fontSize: 14,
@@ -969,7 +969,7 @@ class _SearchScreenState extends State<SearchScreen>
                           children: [
                             _AnimatedActionChip(
                               icon: Icons.tune,
-                              label: "Filter",
+                              label: 'filter'.tr,
                               active: filtersActive,
                               primaryColor: primaryColor,
                               isDark: _isDark,
@@ -978,7 +978,7 @@ class _SearchScreenState extends State<SearchScreen>
                             const SizedBox(width: 10),
                             _AnimatedActionChip(
                               icon: Icons.swap_vert,
-                              label: sortActive ? selectedSort : "Sort",
+                              label: sortActive ? selectedSort : 'sort'.tr,
                               active: sortActive,
                               primaryColor: primaryColor,
                               isDark: _isDark,
@@ -994,7 +994,7 @@ class _SearchScreenState extends State<SearchScreen>
                                     vertical: 10,
                                   ),
                                   child: Text(
-                                    "Reset",
+                                    'reset'.tr,
                                     style: TextStyle(
                                       color: _onBgMuted,
                                       fontSize: 13,
@@ -1065,7 +1065,7 @@ class _SearchScreenState extends State<SearchScreen>
             valueListenable: _liveVoiceText,
             builder: (context, text, _) {
               return Text(
-                text.isEmpty ? "Listening... speak now" : text,
+                text.isEmpty ? 'listening_speak_now'.tr : text,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1110,7 +1110,7 @@ class _SearchScreenState extends State<SearchScreen>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  "Recent Searches",
+                  'recent_searches'.tr,
                   style: TextStyle(
                     color: _onBg.withOpacity(.9),
                     fontWeight: FontWeight.bold,
@@ -1120,7 +1120,7 @@ class _SearchScreenState extends State<SearchScreen>
                 GestureDetector(
                   onTap: () => setState(() => recentSearches.clear()),
                   child: Text(
-                    "Clear All",
+                    'clear_all2'.tr,
                     style: TextStyle(
                       color: primaryColor,
                       fontSize: 13,
@@ -1172,7 +1172,7 @@ class _SearchScreenState extends State<SearchScreen>
             const SizedBox(height: 20),
           ],
           Text(
-            "Trending Searches",
+            'trending_searches'.tr,
             style: TextStyle(
               color: _onBg.withOpacity(.9),
               fontWeight: FontWeight.bold,
@@ -1244,7 +1244,7 @@ class _SearchScreenState extends State<SearchScreen>
           padding: const EdgeInsets.only(top: 40),
           child: Center(
             child: Text(
-              "Keep typing to see suggestions...",
+              'keep_typing_suggestions'.tr,
               style: TextStyle(color: _onBgFaint),
             ),
           ),
@@ -1269,7 +1269,7 @@ class _SearchScreenState extends State<SearchScreen>
                   border: Border.all(color: primaryColor.withOpacity(.4)),
                 ),
                 child: Text(
-                  'See all results for "$query"',
+                  'see_all_results_for'.trParams({'query': query}),
                   style: TextStyle(
                     color: primaryColor,
                     fontWeight: FontWeight.w600,
@@ -1322,7 +1322,7 @@ class _SearchScreenState extends State<SearchScreen>
               Icon(Icons.search_off, size: 70, color: _onBgFaint),
               const SizedBox(height: 15),
               Text(
-                "No products found",
+                'no_products_found2'.tr,
                 style: TextStyle(color: _onBgMuted, fontSize: 16),
               ),
             ],
@@ -1341,14 +1341,14 @@ class _SearchScreenState extends State<SearchScreen>
               Icon(Icons.filter_alt_off, size: 70, color: _onBgFaint),
               const SizedBox(height: 15),
               Text(
-                "No products match your filters",
+                'no_products_match_filters'.tr,
                 style: TextStyle(color: _onBgMuted, fontSize: 16),
               ),
               const SizedBox(height: 10),
               TextButton(
                 onPressed: _resetFilters,
                 child: Text(
-                  "Clear Filters",
+                  'clear_filters'.tr,
                   style: TextStyle(color: primaryColor),
                 ),
               ),
@@ -1526,7 +1526,7 @@ class _SearchScreenState extends State<SearchScreen>
                   Row(
                     children: [
                       Text(
-                        "₹${product.discountPrice.toStringAsFixed(0)}",
+                        "\$${product.discountPrice.toStringAsFixed(0)}",
                         style: TextStyle(
                           color: primaryColor,
                           fontSize: 15,
@@ -1537,7 +1537,7 @@ class _SearchScreenState extends State<SearchScreen>
                           originalPrice > product.discountPrice) ...[
                         const SizedBox(width: 6),
                         Text(
-                          "₹${originalPrice.toStringAsFixed(0)}",
+                          "\$${originalPrice.toStringAsFixed(0)}",
                           style: TextStyle(
                             color: _onBgFainter,
                             fontSize: 11,

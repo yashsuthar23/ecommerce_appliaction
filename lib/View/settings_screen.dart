@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../Controller/login_controller.dart';
 import '../Controller/profile_controller.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/language_controller.dart';
 
 import 'login_screen.dart';
 import 'notification_screen.dart';
@@ -107,10 +108,12 @@ class _SettingsScreenState extends State<SettingsScreen>
         elevation: 0,
         backgroundColor: Colors.transparent,
         foregroundColor: textColor,
-        title: const Text(
-          'Settings',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
+        title: Center(
+          child: Text(
+            'settings'.tr,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),
@@ -129,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
           _animate(
             0,
-            _sectionTitle('Appearance'),
+            _sectionTitle('appearance'.tr),
           ),
 
           const SizedBox(height: 10),
@@ -139,7 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             1,
             _settingsTile(
               icon: Icons.palette_outlined,
-              title: 'Theme',
+              title: 'theme'.tr,
               subtitle: _themeSubtitle(),
               onTap: _showThemeSheet,
             ),
@@ -153,7 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
           _animate(
             2,
-            _sectionTitle('Preferences'),
+            _sectionTitle('preferences'.tr),
           ),
 
           const SizedBox(height: 10),
@@ -163,9 +166,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             3,
             _settingsTile(
               icon: Icons.language_outlined,
-              title: 'Language',
-              subtitle: 'English',
-              onTap: _showLanguageMessage,
+              title: 'language'.tr,
+              subtitle: _languageSubtitle(),
+              onTap: _showLanguageSheet,
             ),
           ),
 
@@ -176,9 +179,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             4,
             _settingsTile(
               icon: Icons.notifications_none_rounded,
-              title: 'Notifications',
+              title: 'notifications'.tr,
               subtitle:
-              'Manage notification preferences',
+              'manage_notifications'.tr,
               onTap: _openNotificationScreen,
             ),
           ),
@@ -191,7 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
           _animate(
             5,
-            _sectionTitle('Account'),
+            _sectionTitle('account'.tr),
           ),
 
           const SizedBox(height: 10),
@@ -201,9 +204,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             6,
             _settingsTile(
               icon: Icons.logout_rounded,
-              title: 'Logout',
+              title: 'logout'.tr,
               subtitle:
-              'Sign out from your account',
+              'sign_out_desc'.tr,
               iconColor: Colors.redAccent,
               titleColor: Colors.redAccent,
               onTap: _showLogoutDialog,
@@ -217,9 +220,9 @@ class _SettingsScreenState extends State<SettingsScreen>
             7,
             _settingsTile(
               icon: Icons.delete_forever_outlined,
-              title: 'Delete Account',
+              title: 'delete_account'.tr,
               subtitle:
-              'Permanently delete your account',
+              'delete_account_desc'.tr,
               iconColor: Colors.redAccent,
               titleColor: Colors.redAccent,
               onTap: _showDeleteAccountDialog,
@@ -476,17 +479,17 @@ class _SettingsScreenState extends State<SettingsScreen>
         <(IconData, String, ThemeMode)>[
           (
           Icons.wb_sunny_outlined,
-          'Light',
+          'light'.tr,
           ThemeMode.light,
           ),
           (
           Icons.dark_mode_outlined,
-          'Dark',
+          'dark'.tr,
           ThemeMode.dark,
           ),
           (
           Icons.desktop_windows_outlined,
-          'System',
+          'system'.tr,
           ThemeMode.system,
           ),
         ];
@@ -539,7 +542,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                   // Title
                   Text(
-                    'Theme',
+                    'app_theme'.tr,
                     style: TextStyle(
                       color: textColor,
                       fontSize: 20,
@@ -656,7 +659,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     alignment:
                     Alignment.centerLeft,
                     child: Text(
-                      'Accent Color',
+                      'accent_color'.tr,
                       style: TextStyle(
                         color: textColor,
                         fontSize: 17,
@@ -784,12 +787,134 @@ class _SettingsScreenState extends State<SettingsScreen>
   // LANGUAGE
   // ---------------------------------------------------------------------------
 
-  void _showLanguageMessage() {
-    Get.snackbar(
-      'Language',
-      'Language settings coming soon.',
-      snackPosition:
-      SnackPosition.BOTTOM,
+  String _languageSubtitle() {
+    final currentLocale = LanguageController.to.locale.value;
+
+    final option = LanguageController.supportedLanguages.firstWhere(
+      (o) =>
+          o.locale.languageCode == currentLocale.languageCode &&
+          o.locale.countryCode == currentLocale.countryCode,
+      orElse: () => LanguageController.supportedLanguages.first,
+    );
+
+    return option.label;
+  }
+
+  void _showLanguageSheet() {
+    Get.bottomSheet(
+      Obx(() {
+        final currentLocale = LanguageController.to.locale.value;
+
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * .85,
+          ),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          decoration: BoxDecoration(
+            color: sheetColor,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(26),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  // Drag Handle
+                  Container(
+                    width: 42,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 18),
+                    decoration: BoxDecoration(
+                      color: mutedColor.withOpacity(.4),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+
+                  // Title
+                  Text(
+                    'choose_language'.tr,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // Language Options
+                  ...LanguageController.supportedLanguages.map((option) {
+                    final selected =
+                        option.locale.languageCode ==
+                            currentLocale.languageCode &&
+                        option.locale.countryCode ==
+                            currentLocale.countryCode;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          LanguageController.to.setLocale(option.locale);
+                          Get.back();
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 15,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? primary.withOpacity(.14)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.language_outlined,
+                                color: selected ? primary : mutedColor,
+                                size: 22,
+                              ),
+
+                              const SizedBox(width: 14),
+
+                              Expanded(
+                                child: Text(
+                                  option.label,
+                                  style: TextStyle(
+                                    color: selected ? primary : textColor,
+                                    fontSize: 15,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+
+                              if (selected)
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  color: primary,
+                                  size: 21,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
+        );
+      }),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
     );
   }
 
@@ -820,7 +945,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           BorderRadius.circular(20),
         ),
         title: Text(
-          'Logout',
+          'logout'.tr,
           style: TextStyle(
             color: textColor,
             fontWeight:
@@ -828,7 +953,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
         ),
         content: Text(
-          'Are you sure you want to logout?',
+          'logout_confirm'.tr,
           style: TextStyle(
             color: mutedColor,
           ),
@@ -838,7 +963,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           TextButton(
             onPressed: Get.back,
             child: Text(
-              'Cancel',
+              'cancel'.tr,
               style: TextStyle(
                 color: mutedColor,
               ),
@@ -866,7 +991,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               await _performLogout();
             },
             child:
-            const Text('Logout'),
+            Text('logout'.tr),
           ),
         ],
       ),
@@ -896,7 +1021,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
             Expanded(
               child: Text(
-                'Delete Account',
+                'delete_account'.tr,
                 style: TextStyle(
                   color: textColor,
                   fontWeight:
@@ -907,8 +1032,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           ],
         ),
         content: Text(
-          'This action is permanent and cannot be undone. '
-              'Are you sure you want to delete your account?',
+          'delete_account_warning'.tr,
           style: TextStyle(
             color: mutedColor,
           ),
@@ -918,7 +1042,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           TextButton(
             onPressed: Get.back,
             child: Text(
-              'Cancel',
+              'cancel'.tr,
               style: TextStyle(
                 color: mutedColor,
               ),
@@ -946,7 +1070,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               await _performDeleteAccount();
             },
             child:
-            const Text('Delete'),
+            Text('delete'.tr),
           ),
         ],
       ),

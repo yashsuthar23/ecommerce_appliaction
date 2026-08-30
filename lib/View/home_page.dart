@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'login_screen.dart';
 
 import '../Controller/app_colors.dart';
@@ -240,7 +241,7 @@ class _HomePageState extends State<HomePage>
                       child: SlideTransition(
                         position: _slide(0.20, 0.50),
                         child: Text(
-                          "eMart\nShop Smarter\nLive Better",
+                          'app_tagline_full'.tr,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: onBg,
@@ -263,8 +264,7 @@ class _HomePageState extends State<HomePage>
                       child: SlideTransition(
                         position: _slide(0.35, 0.60),
                         child: Text(
-                          "Discover premium fashion, accessories,\n"
-                              "and lifestyle products from top brands.",
+                          'discover_premium_desc'.tr,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: onBgMuted,
@@ -304,7 +304,7 @@ class _HomePageState extends State<HomePage>
                             children: [
                               // LOGIN BUTTON
                               _AnimatedButton(
-                                text: "Login",
+                                text: 'login'.tr,
                                 isOutlined: false,
                                 delay: 0.55,
                                 animationController:
@@ -358,7 +358,7 @@ class _HomePageState extends State<HomePage>
 
                               // CREATE ACCOUNT BUTTON
                               _AnimatedButton(
-                                text: "Create Account",
+                                text: 'create_account'.tr,
                                 isOutlined: true,
                                 delay: 0.65,
                                 animationController:
@@ -422,7 +422,7 @@ class _HomePageState extends State<HomePage>
                     FadeTransition(
                       opacity: _fade(0.75, 1.0),
                       child: Text(
-                        "Trusted by thousands of shoppers",
+                        'trusted_by_shoppers'.tr,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: onBgFaint,

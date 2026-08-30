@@ -79,7 +79,7 @@ class _CartScreenState extends State<CartScreen> {
     {
       "code": "WELCOME50",
       "title": "50% OFF",
-      "desc": "On your first order (Up to ₹500)",
+      "desc": "On your first order (Up to \$500)",
       "color": Colors.green,
       "type": "percentage",
       "value": 0.50,
@@ -87,8 +87,8 @@ class _CartScreenState extends State<CartScreen> {
     },
     {
       "code": "SAVE100",
-      "title": "Flat ₹100 OFF",
-      "desc": "Minimum order ₹999",
+      "title": "Flat \$100 OFF",
+      "desc": "Minimum order \$999",
       "color": Colors.orange,
       "type": "flat",
       "value": 100.0,
@@ -186,7 +186,7 @@ class _CartScreenState extends State<CartScreen> {
     if (coupon.containsKey("minOrder") && subtotal < coupon["minOrder"]) {
       Get.snackbar(
         "Order Amount Low",
-        "This coupon is valid on orders above ₹${coupon["minOrder"]}",
+        "This coupon is valid on orders above \$${coupon["minOrder"]}",
         backgroundColor: Colors.orangeAccent,
         colorText: Colors.white,
       );
@@ -961,7 +961,7 @@ class _CartScreenState extends State<CartScreen> {
                   children: [
                     if (discountCoupon != null)
                       _couponChip(
-                        "${discountCoupon!["code"]} · -₹${discountAmount.toStringAsFixed(0)}",
+                        "${discountCoupon!["code"]} · -\$${discountAmount.toStringAsFixed(0)}",
                         _removeDiscountCoupon,
                       ),
                     if (shippingCoupon != null)
@@ -1242,7 +1242,7 @@ class _AnimatedPriceText extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (context, animatedValue, _) {
         final display = isDiscount ? animatedValue.abs() : animatedValue;
-        final prefix = isDiscount ? "-₹" : "₹";
+        final prefix = isDiscount ? "-\$" : "\$";
         return Text(
           "$prefix${display.toStringAsFixed(2)}",
           style: style,
@@ -1552,7 +1552,7 @@ class _CartItemCardState extends State<_CartItemCard>
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  "Bulk 8% OFF  •  -₹${widget.bulkDiscount.toStringAsFixed(0)}",
+                  "Bulk 8% OFF  •  -\$${widget.bulkDiscount.toStringAsFixed(0)}",
                   style: const TextStyle(
                     color: Colors.amberAccent,
                     fontSize: 12,
@@ -1636,7 +1636,7 @@ class _CartItemCardState extends State<_CartItemCard>
         if (hasOriginalPrice) ...[
           const SizedBox(height: 4),
           Text(
-            "₹${originalPrice.toStringAsFixed(2)}",
+            "\$${originalPrice.toStringAsFixed(2)}",
             style: TextStyle(
               color: _onBgFaint,
               fontSize: 14,
@@ -1647,7 +1647,7 @@ class _CartItemCardState extends State<_CartItemCard>
         if (totalSavings > 0) ...[
           const SizedBox(height: 6),
           Text(
-            "You save ₹${totalSavings.toStringAsFixed(0)}",
+            "You save \$${totalSavings.toStringAsFixed(0)}",
             style: TextStyle(
               color: primary,
               fontSize: 13,

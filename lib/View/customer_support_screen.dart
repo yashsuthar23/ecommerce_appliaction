@@ -152,21 +152,21 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
 
   late final Animation<double> _subtitleFade;
 
-  final List<_SupportTileData> _tiles = const [
+  final List<_SupportTileData> _tiles =  [
     _SupportTileData(
       icon: Icons.phone_in_talk_rounded,
-      title: "Call Us",
+      title: 'call_us'.tr,
       subtitle: CustomerSupportScreen.supportPhone,
     ),
     _SupportTileData(
       icon: Icons.email_outlined,
-      title: "Email Support",
+      title: 'email_support'.tr,
       subtitle: CustomerSupportScreen.supportEmail,
     ),
     _SupportTileData(
       icon: Icons.chat_bubble_outline_rounded,
-      title: "Live Chat",
-      subtitle: "Available 9:00 AM - 6:00 PM",
+      title: 'live_chat'.tr,
+      subtitle: 'available_9_6'.tr,
     ),
   ];
 
@@ -263,13 +263,13 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
 
       if (launched) {
         _showSupportSnackbar(
-          "Success",
-          "Opening dialer…",
+          'success'.tr,
+          'opening_dialer'.tr,
         );
       } else {
         _showSupportSnackbar(
-          "Error",
-          "Could not open dialer",
+          'error'.tr,
+          'could_not_open_dialer'.tr,
           isError: true,
         );
       }
@@ -277,8 +277,8 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
       debugPrint("CALL LAUNCH ERROR: $e");
 
       _showSupportSnackbar(
-        "Error",
-        "Could not open dialer",
+        'error'.tr,
+        'could_not_open_dialer'.tr,
         isError: true,
       );
     }
@@ -302,13 +302,13 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
 
       if (launched) {
         _showSupportSnackbar(
-          "Success",
-          "Opening email app…",
+          'success'.tr,
+          'opening_email_app'.tr,
         );
       } else {
         _showSupportSnackbar(
-          "Error",
-          "Could not open email app",
+          'error'.tr,
+          'could_not_open_email_app'.tr,
           isError: true,
         );
       }
@@ -316,8 +316,8 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
       debugPrint("EMAIL LAUNCH ERROR: $e");
 
       _showSupportSnackbar(
-        "Error",
-        "Could not open email app",
+        'error'.tr,
+        'could_not_open_email_app'.tr,
         isError: true,
       );
     }
@@ -329,8 +329,8 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
 
   void _openLiveChat() {
     _showSupportSnackbar(
-      "Live Chat",
-      "Live chat is coming soon. Please use Call or Email for now.",
+      'live_chat'.tr,
+      'live_chat_coming_soon'.tr,
       backgroundColor: CustomerSupportScreen.primary,
     );
   }
@@ -416,7 +416,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
                             Expanded(
                               child: Center(
                                 child: Text(
-                                  "Customer Support",
+                                  'customer_support'.tr,
                                   style: TextStyle(
                                     color: c.textPrimary,
                                     fontSize: 22,
@@ -454,7 +454,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
                           child: SlideTransition(
                             position: _titleSlide,
                             child: Text(
-                              "How can we help you?",
+                              'how_can_we_help'.tr,
                               style: TextStyle(
                                 color: c.textPrimary,
                                 fontSize: 26,
@@ -470,7 +470,7 @@ class _CustomerSupportScreenState extends State<CustomerSupportScreen>
                         FadeTransition(
                           opacity: _subtitleFade,
                           child: Text(
-                            "Our support team is here to assist you.",
+                            'support_team_here'.tr,
                             style: TextStyle(
                               color: c.textSecondary,
                               fontSize: 15,

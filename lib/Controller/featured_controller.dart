@@ -28,7 +28,7 @@ class FeaturedController extends GetxController {
         }
       }
     } catch (e) {
-      Get.snackbar("Error", "Could not load products: $e");
+      Get.snackbar('error'.tr, 'could_not_load_products'.trParams({'error': '$e'}));
     } finally {
       isLoading.value = false;
     }

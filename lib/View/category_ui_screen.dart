@@ -360,12 +360,12 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
                   children: [
                     _SortChip(
-                      label: "Popularity",
+                      label: 'sort_popularity'.tr,
                       selected: _sortOption == _SortOption.popularity,
                       onTap: () => _onChipTap(_SortOption.popularity),
                     ),
                     _SortChip(
-                      label: "Price",
+                      label: 'sort_price'.tr,
                       selected: _sortOption == _SortOption.price,
                       onTap: () => _onChipTap(_SortOption.price),
                       trailingIcon: _sortOption == _SortOption.price
@@ -375,12 +375,12 @@ class _CategoryUiScreenState extends State<CategoryUiScreen>
                           : Icons.swap_vert_rounded,
                     ),
                     _SortChip(
-                      label: "Newest First",
+                      label: 'sort_newest_first'.tr,
                       selected: _sortOption == _SortOption.newest,
                       onTap: () => _onChipTap(_SortOption.newest),
                     ),
                     _SortChip(
-                      label: "Discount",
+                      label: 'sort_discount'.tr,
                       selected: _sortOption == _SortOption.discount,
                       onTap: () => _onChipTap(_SortOption.discount),
                     ),
@@ -719,7 +719,7 @@ class _EmptyStateState extends State<_EmptyState>
               child: Column(
                 children: [
                   Text(
-                    "No ${widget.title} Products Found",
+                    'no_x_products_found'.trParams({'title': widget.title}),
                     style: TextStyle(
                       color: textColor,
                       fontSize: 16,
@@ -728,7 +728,7 @@ class _EmptyStateState extends State<_EmptyState>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    "We'll be adding products here soon",
+                    'will_add_products_soon'.tr,
                     style: TextStyle(
                       color: textColor.withOpacity(0.6),
                       fontSize: 13,
@@ -963,8 +963,8 @@ class _ProductCardState extends State<_ProductCard> {
               final id = product.id;
               if (id == null) {
                 _showAnimatedSnackbar(
-                  "Error",
-                  "This product is unavailable right now",
+                  'error'.tr,
+                  'this_product_unavailable'.tr,
                   isError: true,
                 );
                 return;
@@ -1135,8 +1135,8 @@ class _ProductCardState extends State<_ProductCard> {
                                           color: Colors.white24,
                                         ),
                                       ),
-                                      child: const Text(
-                                        "Out of Stock",
+                                      child: Text(
+                                        'out_of_stock_label'.tr,
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontSize: 11,
@@ -1182,7 +1182,7 @@ class _ProductCardState extends State<_ProductCard> {
                                 duration: const Duration(milliseconds: 600),
                                 curve: Curves.easeOutCubic,
                                 builder: (context, value, child) => Text(
-                                  "₹${value.toStringAsFixed(0)}",
+                                  "\$${value.toStringAsFixed(0)}",
                                   style: TextStyle(
                                     color: primary,
                                     fontSize: 17,
@@ -1195,7 +1195,7 @@ class _ProductCardState extends State<_ProductCard> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 2),
                                   child: Text(
-                                    "₹${previousPrice.toStringAsFixed(0)}",
+                                    "\$${previousPrice.toStringAsFixed(0)}",
                                     style: TextStyle(
                                       color: mutedColor,
                                       fontSize: 11,
@@ -1259,7 +1259,7 @@ class _FavoriteButton extends StatelessWidget {
             if (isSaved) {
               wishlistController.wishlist.removeWhere((e) => e.id == id);
               _showAnimatedSnackbar(
-                "Removed",
+                'removed'.tr,
                 "${product.name} removed from wishlist",
               );
             } else {
@@ -1283,7 +1283,7 @@ class _FavoriteButton extends StatelessWidget {
                 ),
               );
               _showAnimatedSnackbar(
-                "Added to Wishlist",
+                'added_to_wishlist'.tr,
                 "${product.name} added to wishlist",
               );
             }
@@ -1387,7 +1387,7 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
                         if (mounted) setState(() => _justAdded = false);
                       });
 
-                      _showAnimatedSnackbar("Success", "Added to cart");
+                      _showAnimatedSnackbar('success'.tr, 'added_to_cart'.tr);
                     },
               child: Stack(
                 clipBehavior: Clip.none,

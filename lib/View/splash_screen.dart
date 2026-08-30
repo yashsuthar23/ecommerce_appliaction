@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../Controller/login_controller.dart';
 import 'category_screen.dart';
@@ -365,7 +366,7 @@ class _SplashScreenState extends State<SplashScreen>
                           child: SlideTransition(
                             position: _taglineSlide,
                             child: Text(
-                              'EVERYTHING YOU NEED',
+                              'everything_you_need'.tr,
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.72),
                                 fontSize: 11.5,
@@ -401,7 +402,7 @@ class _SplashScreenState extends State<SplashScreen>
                 child: FadeTransition(
                   opacity: _taglineFade,
                   child: Text(
-                    'Shopping made simple',
+                    'shopping_made_simple'.tr,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white.withOpacity(0.32),

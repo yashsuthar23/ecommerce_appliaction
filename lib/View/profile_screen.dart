@@ -291,7 +291,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   void _openPrivacyPolicy() {
     Get.to(
           () => PrivacyPolicyScreen(
-        title: 'Privacy Policy',
+        title: 'privacy_policy'.tr,
       ),
       transition: _kNavTransition,
       duration: _kNavDuration,
@@ -309,7 +309,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   void _openTerms() {
     Get.to(
           () => TermsPrivacyScreen(
-        title: 'Terms & Conditions',
+        title: 'terms_conditions'.tr,
       ),
       transition: _kNavTransition,
       duration: _kNavDuration,
@@ -431,7 +431,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // View Address
               _menuTile(
                 Icons.location_on_outlined,
-                ' View Address',
+                ' ${'view_address'.tr}',
                 _openAddress,
                 animation: MenuIconAnimation.bounce,
               ),
@@ -439,7 +439,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Change Password
               _menuTile(
                 Icons.lock_outline,
-                'Change Password',
+                'change_password'.tr,
                 _openChangePassword,
                 animation: MenuIconAnimation.rotate,
               ),
@@ -447,7 +447,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // My Orders
               _menuTile(
                 Icons.shopping_bag_outlined,
-                'My Orders',
+                'my_orders'.tr,
                 _openOrders,
                 animation: MenuIconAnimation.bounce,
               ),
@@ -455,7 +455,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Privacy Policy
               _menuTile(
                 Icons.privacy_tip_outlined,
-                'Privacy Policy',
+                'privacy_policy'.tr,
                 _openPrivacyPolicy,
                 animation: MenuIconAnimation.scale,
               ),
@@ -463,7 +463,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Rate Us
               _menuTile(
                 Icons.star_border_rounded,
-                'Rate Us',
+                'rate_us'.tr,
                 _openRateUs,
                 animation: MenuIconAnimation.pulseRotate,
               ),
@@ -471,7 +471,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Settings
               _menuTile(
                 Icons.settings_outlined,
-                'Settings',
+                'settings'.tr,
                 _openSettings,
                 animation: MenuIconAnimation.rotate,
               ),
@@ -479,7 +479,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Share App
               _menuTile(
                 Icons.share_outlined,
-                'Share App',
+                'share_app'.tr,
                 _shareApp,
                 iconOverride: _BounceIcon(
                   key: _shareIconKey,
@@ -491,7 +491,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Terms & Conditions
               _menuTile(
                 Icons.description_outlined,
-                'Terms & Conditions',
+                'terms_conditions'.tr,
                 _openTerms,
                 animation: MenuIconAnimation.scale,
               ),
@@ -501,7 +501,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // Wishlist
               _menuTile(
                 Icons.favorite_border,
-                'Wishlist',
+                'wishlist'.tr,
                 _openWishlist,
                 animation: MenuIconAnimation.heartbeat,
               ),
@@ -561,7 +561,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                         const Spacer(),
 
                         Text(
-                          'My Profile',
+                          'my_profile'.tr,
                           style: TextStyle(
                             color: _onBg,
                             fontSize: 24,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:flutter/services.dart';
 import 'reset_password.dart';
 
@@ -113,7 +114,7 @@ class _OtpScreenState extends State<OtpScreen> {
     });
 
     _showMessage(
-      "OTP sent successfully",
+      'otp_sent_successfully'.tr,
       isError: false,
     );
   }
@@ -121,7 +122,7 @@ class _OtpScreenState extends State<OtpScreen> {
   void _verifyOtp() {
     if (!isOtpComplete) {
       _showMessage(
-        "Please enter the complete 4-digit OTP",
+        'please_enter_complete_otp'.tr,
         isError: true,
       );
       return;
@@ -129,7 +130,7 @@ class _OtpScreenState extends State<OtpScreen> {
 
     if (_secondsRemaining <= 0) {
       _showMessage(
-        "OTP has expired. Please request a new OTP.",
+        'otp_expired_msg'.tr,
         isError: true,
       );
       return;
@@ -302,7 +303,7 @@ class _OtpScreenState extends State<OtpScreen> {
                       const SizedBox(height: 25),
 
                       Text(
-                        "OTP Verification",
+                        'otp_verification'.tr,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: textColor,
@@ -315,8 +316,7 @@ class _OtpScreenState extends State<OtpScreen> {
                       const SizedBox(height: 12),
 
                       Text(
-                        "Enter the verification code sent to your "
-                            "registered mobile number",
+                        'otp_verification_subtitle'.tr,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: mutedTextColor,
@@ -372,7 +372,7 @@ class _OtpScreenState extends State<OtpScreen> {
                               MainAxisAlignment.center,
                               children: [
                                 Text(
-                                  "Didn't receive code? ",
+                                  'didnt_receive_code'.tr,
                                   style: TextStyle(
                                     color: mutedTextColor,
                                     fontSize: 14,
@@ -383,7 +383,7 @@ class _OtpScreenState extends State<OtpScreen> {
                                       ? _resendOtp
                                       : null,
                                   child: Text(
-                                    "Resend",
+                                    'resend'.tr,
                                     style: TextStyle(
                                       color: _secondsRemaining == 0
                                           ? primaryColor
@@ -435,8 +435,8 @@ class _OtpScreenState extends State<OtpScreen> {
                                     ),
                                   ),
                                 )
-                                    : const Text(
-                                  "Verify OTP",
+                                    : Text(
+                                  'verify_otp'.tr,
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 17,
@@ -465,7 +465,7 @@ class _OtpScreenState extends State<OtpScreen> {
                           Text(
                             _secondsRemaining > 0
                                 ? "Code expires in $_formattedTime"
-                                : "OTP expired",
+                                : 'otp_expired'.tr,
                             style: TextStyle(
                               color: mutedTextColor,
                               fontSize: 14,
@@ -478,7 +478,7 @@ class _OtpScreenState extends State<OtpScreen> {
                       if (_secondsRemaining == 0) ...[
                         const SizedBox(height: 8),
                         Text(
-                          "Tap Resend to receive a new code",
+                          'tap_resend_new_code'.tr,
                           style: TextStyle(
                             color: mutedTextColor,
                             fontSize: 12,

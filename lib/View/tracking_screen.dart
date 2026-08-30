@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -300,7 +301,7 @@ class TrackingScreen extends StatelessWidget {
         iconTheme: IconThemeData(color: _onBg),
 
         title: Text(
-          "Track Order",
+          'track_order_title'.tr,
           style: TextStyle(
             color: _onBg,
             fontWeight: FontWeight.bold,
@@ -403,7 +404,7 @@ class TrackingScreen extends StatelessWidget {
                       CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "Tracking Details",
+                          'tracking_details'.tr,
                           style: TextStyle(
                             color: _onBg,
                             fontSize: 16,
@@ -420,8 +421,8 @@ class TrackingScreen extends StatelessWidget {
                           baseDelay:
                           const Duration(milliseconds: 100),
                           child: _buildTimeline(
-                            "Order Placed",
-                            "Your order has been confirmed",
+                            'order_placed'.tr,
+                            'your_order_confirmed'.tr,
                             _stepTime(0),
                             step >= 0,
                             lineCompleted: step > 0,
@@ -436,8 +437,8 @@ class TrackingScreen extends StatelessWidget {
                           baseDelay:
                           const Duration(milliseconds: 160),
                           child: _buildTimeline(
-                            "Shipped",
-                            "Your item has left the warehouse",
+                            'shipped_status'.tr,
+                            'item_left_warehouse'.tr,
                             _stepTime(1),
                             step >= 1,
                             lineCompleted: step > 1,
@@ -453,8 +454,8 @@ class TrackingScreen extends StatelessWidget {
                           baseDelay:
                           const Duration(milliseconds: 220),
                           child: _buildTimeline(
-                            "Out for Delivery",
-                            "Courier is on the way to you",
+                            'out_for_delivery_status'.tr,
+                            'courier_on_the_way'.tr,
                             _stepTime(2),
                             step >= 2,
                             lineCompleted: step > 2,
@@ -470,7 +471,7 @@ class TrackingScreen extends StatelessWidget {
                           baseDelay:
                           const Duration(milliseconds: 280),
                           child: _buildTimeline(
-                            "Delivered",
+                            'delivered_status'.tr,
                             delivered
                                 ? "Package delivered successfully"
                                 : "Expected by ${_fmtDay(_estimatedDelivery)}",
@@ -504,7 +505,7 @@ class TrackingScreen extends StatelessWidget {
 
                         Expanded(
                           child: Text(
-                            "This order was cancelled. If you were charged, refund will be processed as per policy.",
+                            'order_cancelled_refund_note'.tr,
                             style: TextStyle(
                               color: _onBgMuted,
                               fontSize: 13,
@@ -535,7 +536,7 @@ class TrackingScreen extends StatelessWidget {
                           SizedBox(width: 6),
 
                           Text(
-                            "Shipping Address",
+                            'shipping_address'.tr,
                             style: TextStyle(
                               color: primaryCyan,
                               fontWeight: FontWeight.bold,
@@ -611,7 +612,7 @@ class TrackingScreen extends StatelessWidget {
                           SizedBox(width: 6),
 
                           Text(
-                            "Payment Details",
+                            'payment_details'.tr,
                             style: TextStyle(
                               color: primaryCyan,
                               fontWeight: FontWeight.bold,
@@ -628,7 +629,7 @@ class TrackingScreen extends StatelessWidget {
                         MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            "Method :",
+                            'method_colon'.tr,
                             style: TextStyle(
                               color: _onBgMuted,
                             ),
@@ -652,14 +653,14 @@ class TrackingScreen extends StatelessWidget {
                         MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            "Status :",
+                            'status_colon'.tr,
                             style: TextStyle(
                               color: _onBgMuted,
                             ),
                           ),
 
                           Text(
-                            order.paymentStatus ?? "Pending",
+                            order.paymentStatus ?? 'pending_status'.tr,
                             style: TextStyle(
                               color:
                               order.paymentStatus
@@ -694,7 +695,7 @@ class TrackingScreen extends StatelessWidget {
 
                         Expanded(
                           child: Text(
-                            "Need help with delivery?",
+                            'need_help_delivery'.tr,
                             style: TextStyle(
                               color: _onBg,
                               fontSize: 13.5,
@@ -727,9 +728,9 @@ class TrackingScreen extends StatelessWidget {
       bool delivered,
       ) {
     final label = cancelled
-        ? "Order Cancelled"
+        ? 'order_cancelled_status'.tr
         : delivered
-        ? "Delivered"
+        ? 'delivered_status'.tr
         : "Arriving ${_fmtDay(_estimatedDelivery)}";
 
     final shouldPulse =
@@ -789,7 +790,7 @@ class TrackingScreen extends StatelessWidget {
 
                   Text(
                     order.orderStatus?.toUpperCase() ??
-                        "PENDING",
+                        'pending_upper'.tr,
                     style: TextStyle(
                       color: _onBgFaint,
                       fontSize: 11.5,
@@ -833,7 +834,7 @@ class TrackingScreen extends StatelessWidget {
             CrossAxisAlignment.start,
             children: [
               Text(
-                item.name ?? "Product",
+                item.name ?? 'product'.tr,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -856,7 +857,7 @@ class TrackingScreen extends StatelessWidget {
               const SizedBox(height: 4),
 
               Text(
-                "₹${item.price ?? 0}",
+                "\$${item.price ?? 0}",
                 style: TextStyle(
                   color: primaryCyan,
                   fontSize: 15,
@@ -981,9 +982,9 @@ class TrackingScreen extends StatelessWidget {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                "WhatsApp is not installed on this device.",
+                'whatsapp_not_installed'.tr,
               ),
             ),
           );
@@ -1026,9 +1027,9 @@ class TrackingScreen extends StatelessWidget {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                "Unable to make calls on this device.",
+                'unable_to_make_calls'.tr,
               ),
             ),
           );
@@ -1122,8 +1123,8 @@ class TrackingScreen extends StatelessWidget {
 
               const SizedBox(height: 4),
 
-              const Text(
-                "Choose how you'd like to reach us.",
+              Text(
+                'choose_how_reach_us'.tr,
                 style: TextStyle(
                   color: Colors.white60,
                   fontSize: 12.5,
@@ -1178,7 +1179,7 @@ class TrackingScreen extends StatelessWidget {
                 iconColor:
                 Colors.greenAccent,
                 title:
-                "Chat with us on WhatsApp",
+                'chat_whatsapp'.tr,
                 onTap: () {
                   Navigator.pop(
                     sheetContext,
@@ -1198,7 +1199,7 @@ class TrackingScreen extends StatelessWidget {
                 iconColor:
                 Colors.blueAccent,
                 title:
-                "Call customer support",
+                'call_customer_support'.tr,
                 onTap: () {
                   Navigator.pop(
                     sheetContext,
@@ -1958,13 +1959,13 @@ class _GetHelpButtonState
   String get _label {
     switch (_state) {
       case _GetHelpState.connecting:
-        return "Connecting...";
+        return 'connecting'.tr;
 
       case _GetHelpState.opened:
         return "✓ Support Opened";
 
       case _GetHelpState.idle:
-        return "Get Help";
+        return 'get_help'.tr;
     }
   }
 
@@ -2162,7 +2163,7 @@ class _CopyableOrderIdRowState
                   ),
 
                   Text(
-                    "Copy",
+                    'copy'.tr,
                     style: TextStyle(
                       color:
                       widget.mutedColor,

@@ -63,23 +63,23 @@ class _ChipConfig {
   const _ChipConfig(this.label, this.icon, this.category);
 }
 
-const List<_ChipConfig> _kChips = [
+List<_ChipConfig> get _kChips => [
   _ChipConfig(
-    "Trending",
+    'trending'.tr,
     Icons.trending_up_rounded,
     FlashSaleCategory.trending,
   ),
   _ChipConfig(
-    "Best Seller",
+    'best_seller'.tr,
     Icons.workspace_premium_rounded,
     FlashSaleCategory.bestSeller,
   ),
   _ChipConfig(
-    "New Arrivals",
+    'new_arrivals'.tr,
     Icons.fiber_new_rounded,
     FlashSaleCategory.newArrivals,
   ),
-  _ChipConfig("Top Rated", Icons.star_rounded, FlashSaleCategory.topRated),
+  _ChipConfig('top_rated'.tr, Icons.star_rounded, FlashSaleCategory.topRated),
 ];
 
 /// ---------------------------------------------------------------------
@@ -403,7 +403,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                 Row(
                   children: [
                     Text(
-                      "Flash Sale",
+                      'flash_sale'.tr,
                       style: TextStyle(
                         color: _c.text,
                         fontSize: 22,
@@ -573,9 +573,9 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        "Flash Sale is LIVE",
+                        'flash_sale_is_live'.tr,
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 18,
@@ -592,8 +592,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                         color: Colors.white.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text(
-                        "UP TO 70% OFF",
+                      child: Text(
+                        'up_to_70_off'.tr,
                         style: TextStyle(
                           color: gold,
                           fontSize: 10.5,
@@ -614,7 +614,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      "Deal ends in",
+                      'deal_ends_in'.tr,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.85),
                         fontSize: 12.5,
@@ -971,8 +971,8 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                     ),
                     // Sits on a dark stamp background regardless of
                     // page theme, so this text stays white.
-                    child: const Text(
-                      "OUT OF STOCK",
+                    child: Text(
+                      'out_of_stock_tag'.tr,
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 11.5,
@@ -1062,7 +1062,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
-          "₹${formatIndianCurrency(price)}",
+          "\$${formatIndianCurrency(price)}",
           style: TextStyle(
             color: primary,
             fontWeight: FontWeight.w800,
@@ -1073,7 +1073,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
         if (oldPrice > price)
           Flexible(
             child: Text(
-              "₹${formatIndianCurrency(oldPrice)}",
+              "\$${formatIndianCurrency(oldPrice)}",
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: _c.textFainter,
@@ -1134,7 +1134,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    isOutOfStock ? "Unavailable" : "Buy Now",
+                    isOutOfStock ? 'unavailable'.tr : 'buy_now'.tr,
                     style: TextStyle(
                       color: isOutOfStock ? _c.textFaint : Colors.white,
                       fontSize: 12.5,
@@ -1175,7 +1175,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
             ),
             const SizedBox(height: 18),
             Text(
-              "No Flash Sale Products Found",
+              'no_flash_sale_products_found'.tr,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: _c.text,
@@ -1206,7 +1206,7 @@ class _FlashSaleProductScreenState extends State<FlashSaleProductScreen>
                   vertical: 10,
                 ),
               ),
-              child: const Text("Refresh"),
+              child: Text('refresh'.tr),
             ),
           ],
         ),
@@ -1457,7 +1457,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
             ),
             const SizedBox(height: 10),
             Text(
-              "Search for products",
+              'search_for_products'.tr,
               style: TextStyle(color: fg.withValues(alpha: 0.6)),
             ),
           ],
@@ -1466,7 +1466,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
           : products.isEmpty
           ? Center(
         child: Text(
-          "No Product Found",
+          'no_product_found'.tr,
           style: TextStyle(color: fg.withValues(alpha: 0.6)),
         ),
       )
@@ -1539,7 +1539,7 @@ class FlashSaleSearchDelegate extends SearchDelegate {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                "₹${formatIndianCurrency(product.discountPrice ?? 0)}",
+                                "\$${formatIndianCurrency(product.discountPrice ?? 0)}",
                                 style:  TextStyle(
                                   color: _primary,
                                   fontSize: 13.5,

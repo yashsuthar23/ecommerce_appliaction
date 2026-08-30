@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'category_ui_screen.dart';
 
 class WebScreen extends StatelessWidget {
@@ -7,7 +8,7 @@ class WebScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CategoryUiScreen(
-      title: "Web Themes",
+      title: 'cat_web_themes'.tr,
       categoryId: 27,
       icon: Icons.web,
     );

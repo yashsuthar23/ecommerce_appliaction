@@ -103,7 +103,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   // ---------------------------------------------------------------------
   // Minimum order amount required for EMI to be offered at all.
   // Amazon/Flipkart-style — below this, "No Cost EMI" and "View EMI Plans"
-  // show greyed out with an "Available on orders above ₹X" note, and
+  // show greyed out with an "Available on orders above \$X" note, and
   // tapping shows a snackbar instead of opening the EMI widget.
   // Change this ONE value (e.g. 500 or 1500) to update the threshold
   // everywhere it's used.
@@ -850,7 +850,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       Get.snackbar(
         "EMI Not Available",
         "EMI options are available on orders above "
-            "₹${_emiMinAmount.toStringAsFixed(0)}",
+            "\$${_emiMinAmount.toStringAsFixed(0)}",
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: Colors.redAccent,
         colorText: Colors.white,
@@ -925,7 +925,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     Get.snackbar(
       "EMI Selected",
       "${selection.plan.duration} · "
-          "₹${selection.plan.emiAmount.toStringAsFixed(0)}/mo "
+          "\$${selection.plan.emiAmount.toStringAsFixed(0)}/mo "
           "via ${selection.bank.name}",
       snackPosition: SnackPosition.BOTTOM,
       backgroundColor: primary,
@@ -978,7 +978,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   style: TextStyle(color: _onBg),
                   decoration: InputDecoration(
                     counterText: "",
-                    hintText: "Enter Pincode",
+                    hintText: 'enter_pincode'.tr,
                     hintStyle: TextStyle(color: _onBgFainter),
                     contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
@@ -1693,32 +1693,49 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           onTap: () => _openImageViewer(images, mainIndex),
           child: Hero(
             tag: 'product_image_hero_${widget.productId}',
-            child: AspectRatio(
-              aspectRatio: 1,
+            child: SizedBox(
+              width: double.infinity,
+              height: MediaQuery.of(context).size.width * 0.55,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     Container(color: _cardBorder),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 320),
-                      switchInCurve: Curves.easeOut,
-                      switchOutCurve: Curves.easeIn,
-                      transitionBuilder: (child, anim) => FadeTransition(
-                        opacity: anim,
-                        child: ScaleTransition(
-                          scale: Tween<double>(
-                            begin: 0.92,
-                            end: 1,
-                          ).animate(anim),
-                          child: child,
+
+                    Positioned.fill(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 320),
+                        switchInCurve: Curves.easeOut,
+                        switchOutCurve: Curves.easeIn,
+                        layoutBuilder: (currentChild, previousChildren) {
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ...previousChildren,
+                              if (currentChild != null) currentChild,
+                            ],
+                          );
+                        },
+                        transitionBuilder: (child, animation) {
+                          return FadeTransition(
+                            opacity: animation,
+                            child: ScaleTransition(
+                              scale: Tween<double>(
+                                begin: 0.96,
+                                end: 1.0,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: networkImage(
+                          images[mainIndex],
+                          key: ValueKey<int>(mainIndex),
+                          width: double.infinity,
+                          height: double.infinity,
+                          fit: BoxFit.cover,
                         ),
-                      ),
-                      child: networkImage(
-                        images[mainIndex],
-                        key: ValueKey<int>(mainIndex),
-                        fit: BoxFit.contain,
                       ),
                     ),
 
@@ -1742,8 +1759,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
                     // video play icon — top-right, only shown when the
                     // product has a video. Tapping opens the video player
-                    // directly; there's no separate video thumbnail tile
-                    // in the strip below anymore.
+                    // directly (YouTube -> external app/browser, direct
+                    // mp4 -> in-app full-screen player).
                     if (hasVideo)
                       Positioned(
                         right: 10,
@@ -1833,8 +1850,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
     final resultIndex = await Navigator.of(context).push<int>(
       PageRouteBuilder(
-        opaque: false,
-        barrierColor: Colors.black.withOpacity(.95),
+        opaque: true,
         transitionDuration: const Duration(milliseconds: 300),
         reverseTransitionDuration: const Duration(milliseconds: 250),
         pageBuilder: (context, animation, secondaryAnimation) {
@@ -1959,7 +1975,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         child: Padding(
           padding: EdgeInsets.all(20),
           child: Center(
-            child: Text("No Reviews Yet", style: TextStyle(color: _onBgMuted)),
+            child: Text(
+              'no_reviews_yet'.tr,
+              style: TextStyle(color: _onBgMuted),
+            ),
           ),
         ),
       );
@@ -2191,11 +2210,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.playlist_add_check,
-                      color: primary,
-                      size: 20,
-                    ),
+                    Icon(Icons.playlist_add_check, color: primary, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -2287,7 +2302,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       transitionBuilder: (child, anim) =>
                           FadeTransition(opacity: anim, child: child),
                       child: Text(
-                        "Total: ₹${total.toStringAsFixed(0)}",
+                        "Total: \$${total.toStringAsFixed(0)}",
                         key: ValueKey<double>(total),
                         style: TextStyle(
                           color: primary,
@@ -2423,18 +2438,21 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     // In _buildFbtItem, replace the Positioned badge:
                     if (!isMain)
                       Positioned(
-                        top: -2,       // pehla -6 hatu
-                        right: -2,     // pehla -6 hatu
+                        top: -2, // pehla -6 hatu
+                        right: -2, // pehla -6 hatu
                         child: _PopOnChange(
                           triggerKey: selected,
                           child: Container(
                             padding: const EdgeInsets.all(1),
                             decoration: BoxDecoration(
-                              color: _isDark ? darkBg : Colors.white,   // background so it doesn't blend/clip visually
+                              color: _isDark ? darkBg : Colors.white,
+                              // background so it doesn't blend/clip visually
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
-                              selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                              selected
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_unchecked,
                               color: selected ? primary : _onBgFaint,
                               size: 18,
                             ),
@@ -2452,7 +2470,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   style: TextStyle(color: _onBgMuted, fontSize: 11),
                 ),
                 Text(
-                  "₹${price.toStringAsFixed(0)}",
+                  "\$${price.toStringAsFixed(0)}",
                   style: TextStyle(
                     color: _onBg,
                     fontSize: 12,
@@ -2584,7 +2602,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           ],
 
           Text(
-            "₹${price.toStringAsFixed(0)}",
+            "\$${price.toStringAsFixed(0)}",
             style: TextStyle(
               color: isBestPrice ? Colors.greenAccent : primary,
               fontWeight: FontWeight.bold,
@@ -2873,7 +2891,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   /// Affordability widget inline at the bottom of this card (see
   /// `buildRazorpayAffordabilityWidget`). Both rows grey out below
   /// `_emiMinAmount`; the "No Cost EMI" subtitle switches to an
-  /// "Available on orders above ₹X" note in that case, and tapping shows
+  /// "Available on orders above \$X" note in that case, and tapping shows
   /// an "EMI Not Available" snackbar instead of expanding anything.
   /// ---------------------------------------------------------------------
   Widget buildOffersSection(Product product) {
@@ -2884,27 +2902,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         "icon": Icons.local_offer,
         "title": "Bank Offer",
         "subtitle":
-            "10% instant discount up to ₹${(product.discountPrice * 0.10).toStringAsFixed(0)} on Credit/Debit Card transactions",
+            "10% instant discount up to \$${(product.discountPrice * 0.10).toStringAsFixed(0)} on Credit/Debit Card transactions",
         "emi": false,
       },
       {
         "icon": Icons.credit_card,
         "title": "No Cost EMI",
         "subtitle": emiUnavailable
-            ? "Available on orders above ₹${_emiMinAmount.toStringAsFixed(0)}"
-            : "Starting from ₹${(product.discountPrice / 3).toStringAsFixed(0)}/month",
+            ? "Available on orders above \$${_emiMinAmount.toStringAsFixed(0)}"
+            : "Starting from \$${(product.discountPrice / 3).toStringAsFixed(0)}/month",
         "emi": true,
       },
       {
         "icon": Icons.card_giftcard,
         "title": "Partner Offer",
-        "subtitle": "Extra ₹100 off on orders above ₹999. Use code EXTRA100",
+        "subtitle": "Extra \$100 off on orders above \$999. Use code EXTRA100",
         "emi": false,
       },
       {
         "icon": Icons.swap_horiz,
         "title": "Exchange Offer",
-        "subtitle": "Up to ₹500 off on exchange of your old product",
+        "subtitle": "Up to \$500 off on exchange of your old product",
         "emi": false,
       },
     ];
@@ -3114,7 +3132,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
                 final shareText =
                     "${product.name}\n"
-                    "₹${product.discountPrice.toStringAsFixed(0)}\n\n"
+                    "\$${product.discountPrice.toStringAsFixed(0)}\n\n"
                     "https://anniecabs.com/emartnew/product/${product.slug}";
 
                 try {
@@ -3453,9 +3471,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         child: Obx(() {
           if (controller.isLoading.value ||
               controller.productDetail.value == null) {
-            return Center(
-              child: CircularProgressIndicator(color: primary),
-            );
+            return Center(child: CircularProgressIndicator(color: primary));
           }
 
           final data = controller.productDetail.value!.data;
@@ -3671,7 +3687,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                           Row(
                             children: [
                               Text(
-                                "₹${product.discountPrice.toStringAsFixed(0)}",
+                                "\$${product.discountPrice.toStringAsFixed(0)}",
                                 style: TextStyle(
                                   color: outOfStock ? _onBgFainter : primary,
                                   fontSize: 34,
@@ -4231,7 +4247,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                                                 ),
                                                           ),
                                                           child: Text(
-                                                            "₹${item.discountPrice.toStringAsFixed(0)}",
+                                                            "\$${item.discountPrice.toStringAsFixed(0)}",
                                                             // Stays white — this
                                                             // sits on solid
                                                             // `primary` teal in
@@ -4738,122 +4754,119 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            PageView.builder(
-              controller: _pageController,
-              itemCount: widget.images.length,
-              onPageChanged: (index) {
-                setState(() => _currentIndex = index);
-              },
-              itemBuilder: (context, index) {
-                final url = widget.images[index];
-                final child = url.startsWith('http')
-                    ? Image.network(
-                        url,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const Icon(
-                              Icons.image_not_supported,
-                              color: Colors.white54,
-                              size: 48,
-                            ),
-                      )
-                    : const Icon(
-                        Icons.broken_image,
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: widget.images.length,
+            onPageChanged: (index) {
+              setState(() => _currentIndex = index);
+            },
+            itemBuilder: (context, index) {
+              final url = widget.images[index];
+              final child = url.startsWith('http')
+                  ? Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.image_not_supported,
                         color: Colors.white54,
                         size: 48,
-                      );
+                      ),
+                    )
+                  : const Icon(
+                      Icons.broken_image,
+                      color: Colors.white54,
+                      size: 48,
+                    );
 
-                return GestureDetector(
-                  onDoubleTapDown: (details) => _doubleTapDetails = details,
-                  onDoubleTap: () => _handleDoubleTap(index),
-                  child: InteractiveViewer(
-                    transformationController: _controllerFor(index),
-                    minScale: 1,
-                    maxScale: 4,
-                    child: Center(
-                      child: index == widget.initialIndex
-                          ? Hero(tag: widget.heroTag, child: child)
-                          : child,
-                    ),
+              return GestureDetector(
+                onDoubleTapDown: (details) => _doubleTapDetails = details,
+                onDoubleTap: () => _handleDoubleTap(index),
+                child: InteractiveViewer(
+                  transformationController: _controllerFor(index),
+                  minScale: 1,
+                  maxScale: 4,
+                  child: Center(
+                    child: index == widget.initialIndex
+                        ? Hero(tag: widget.heroTag, child: child)
+                        : child,
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
+          ),
 
-            // Close button
+          // Close button
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 8,
+            right: 8,
+            child: IconButton(
+              onPressed: () => Navigator.of(context).pop(_currentIndex),
+              icon: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(.5),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, color: Colors.white),
+              ),
+            ),
+          ),
+
+          // Page counter
+          if (widget.images.length > 1)
             Positioned(
-              top: 8,
-              right: 8,
-              child: IconButton(
-                onPressed: () => Navigator.of(context).pop(_currentIndex),
-                icon: Container(
-                  padding: const EdgeInsets.all(8),
+              top: MediaQuery.of(context).padding.top + 14,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(.5),
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Icon(Icons.close, color: Colors.white),
+                  child: Text(
+                    "${_currentIndex + 1} / ${widget.images.length}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
                 ),
               ),
             ),
 
-            // Page counter
-            if (widget.images.length > 1)
-              Positioned(
-                top: 14,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
+          /// Dot indicator
+          if (widget.images.length > 1)
+            Positioned(
+              bottom: MediaQuery.of(context).padding.bottom + 24,
+              left: 0,
+              right: 0,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(widget.images.length, (index) {
+                  final isActive = index == _currentIndex;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: isActive ? 20 : 7,
+                    height: 7,
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(.5),
-                      borderRadius: BorderRadius.circular(20),
+                      color: isActive ? primary : Colors.white38,
+                      borderRadius: BorderRadius.circular(4),
                     ),
-                    child: Text(
-                      "${_currentIndex + 1} / ${widget.images.length}",
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ),
+                  );
+                }),
               ),
-
-            /// Dot indicator
-            if (widget.images.length > 1)
-              Positioned(
-                bottom: 24,
-                left: 0,
-                right: 0,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(widget.images.length, (index) {
-                    final isActive = index == _currentIndex;
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      width: isActive ? 20 : 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: isActive ? primary : Colors.white38,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

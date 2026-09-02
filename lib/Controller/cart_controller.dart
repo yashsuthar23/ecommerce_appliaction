@@ -1,6 +1,9 @@
 import 'package:get/get.dart';
 import '../Api/cart_api.dart';
+import '../Model/address_model.dart';
 import '../Model/cart_model.dart';
+import 'gst_controller.dart';
+import 'delivery_charge_controller.dart';
 
 class CartController extends GetxController {
   RxBool isLoading = false.obs;
@@ -15,6 +18,15 @@ class CartController extends GetxController {
   // `shipping`/`total` below never reflected it — meaning Razorpay was
   // charged the full ₹5 shipping even when free shipping was applied.
   RxBool freeShippingApplied = false.obs;
+  /// Final shipping amount returned by the backend/shipping service.
+  RxDouble backendShippingCharge = 0.0.obs;
+
+  /// Address used for location-based delivery charges.
+  Rxn<AddressData> deliveryAddress = Rxn<AddressData>();
+
+  void setDeliveryAddress(AddressData? value) {
+    deliveryAddress.value = value;
+  }
 
   @override
   void onInit() {
@@ -29,6 +41,7 @@ class CartController extends GetxController {
 
       if (response != null) {
         cartItems.assignAll(response.data);
+        backendShippingCharge.value = response.shippingCharge ?? 0.0;
         totalCount.value = response.count;
         resetCoupon();
       }
@@ -71,6 +84,7 @@ class CartController extends GetxController {
         photo: old.photo,
         discountPrice: old.discountPrice,
         previousPrice: old.previousPrice,
+        gstRate: old.gstRate,
         attributes: old.attributes,
       );
     } else {
@@ -117,6 +131,7 @@ class CartController extends GetxController {
       photo: item.photo,
       discountPrice: item.discountPrice,
       previousPrice: item.previousPrice,
+      gstRate: item.gstRate,
       attributes: item.attributes,
     );
 
@@ -137,6 +152,7 @@ class CartController extends GetxController {
       photo: item.photo,
       discountPrice: item.discountPrice,
       previousPrice: item.previousPrice,
+      gstRate: item.gstRate,
       attributes: item.attributes,
     );
     totalCount.value = cartItems.fold(0, (sum, item) => sum + item.qty);
@@ -185,7 +201,11 @@ class CartController extends GetxController {
 
   double get shipping {
     if (cartItems.isEmpty) return 0;
-    return freeShippingApplied.value ? 0 : 5;
+    if (freeShippingApplied.value) return 0;
+    return DeliveryChargeCalculator.calculate(
+      deliveryAddress.value,
+      backendCharge: backendShippingCharge.value,
+    );
   }
 
   // Same "8% off when qty >= 3" rule the Cart screen shows per item —
@@ -201,9 +221,86 @@ class CartController extends GetxController {
     return total;
   }
 
+  double _couponShareForItem(CartItem item) {
+    final coupon = discountAmount.value;
+    if (coupon <= 0 || subtotal <= 0) return 0;
+    return coupon * ((item.discountPrice * item.qty) / subtotal);
+  }
+
+  double _gstBaseForItem(CartItem item) {
+    final line = item.discountPrice * item.qty;
+    final bulk = item.qty >= 3 ? line * 0.08 : 0.0;
+    final coupon = _couponShareForItem(item);
+    final base = line - bulk - coupon;
+    return base < 0 ? 0 : base;
+  }
+
+  /// Seller/supplier state. Keep this in one place so the backend/config can
+  /// change it without changing the tax calculation everywhere.
+  String get sellerState => GstCalculator.defaultSellerState;
+
+  String get customerState => deliveryAddress.value?.shipState ?? '';
+
+  bool get isInterState => GstCalculator.isInterState(
+        sellerState: sellerState,
+        customerState: customerState,
+      );
+
+  double get cgst {
+    double total = 0;
+    for (final item in cartItems) {
+      total += GstCalculator.cgst(
+        amount: _gstBaseForItem(item),
+        gstRate: item.gstRate,
+        sellerState: sellerState,
+        customerState: customerState,
+      );
+    }
+    return total;
+  }
+
+  double get sgst {
+    double total = 0;
+    for (final item in cartItems) {
+      total += GstCalculator.sgst(
+        amount: _gstBaseForItem(item),
+        gstRate: item.gstRate,
+        sellerState: sellerState,
+        customerState: customerState,
+      );
+    }
+    return total;
+  }
+
+  double get igst {
+    double total = 0;
+    for (final item in cartItems) {
+      total += GstCalculator.igst(
+        amount: _gstBaseForItem(item),
+        gstRate: item.gstRate,
+        sellerState: sellerState,
+        customerState: customerState,
+      );
+    }
+    return total;
+  }
+
+  double get totalGst => cgst + sgst + igst;
+
+  bool get hasMixedGstRates {
+    final rates = cartItems.map((e) => e.gstRate.toStringAsFixed(2)).toSet();
+    return rates.length > 1;
+  }
+
+  String get gstRateLabel {
+    if (cartItems.isEmpty) return 'GST';
+    final rates = cartItems.map((e) => e.gstRate.toStringAsFixed(0)).toSet();
+    return rates.length == 1 ? '${rates.first}% GST' : 'GST';
+  }
+
   double get total {
     double finalTotal =
-        (subtotal + shipping) - discountAmount.value - bulkDiscount;
+        (subtotal + shipping) - discountAmount.value - bulkDiscount + totalGst;
     return finalTotal < 0 ? 0 : finalTotal;
   }
 }

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../model/category_model.dart';
+import '../Model/category_model.dart';
 
 class CategoryApi {
   static const String baseUrl =

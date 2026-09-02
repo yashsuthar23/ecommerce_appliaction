@@ -1091,6 +1091,7 @@ class _AllProductsScreenState extends State<AllProductsScreen>
                                       photo: product.photo ?? '',
                                       discountPrice: product.discountPrice ?? 0,
                                       previousPrice: product.previousPrice ?? 0,
+                                      gstRate: product.gstRate ?? 18.0,
                                       attributes: const [],
                                     ),
                                   );

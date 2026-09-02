@@ -60,6 +60,7 @@ class Product {
   final String details;
   final String photo;
   final double discountPrice;
+  final double gstRate;
   final int stock;
   final String thumbnail;
 
@@ -77,6 +78,7 @@ class Product {
     required this.details,
     required this.photo,
     required this.discountPrice,
+    this.gstRate = 18.0,
     required this.stock,
     required this.thumbnail,
     this.specificationName,
@@ -95,6 +97,7 @@ class Product {
       details: json['details'] ?? '',
       photo: json['photo'] ?? '',
       discountPrice: (json['discount_price'] ?? 0).toDouble(),
+      gstRate: double.tryParse((json['gst_rate'] ?? json['tax_rate'] ?? json['gst_percentage'] ?? 18).toString()) ?? 18.0,
       stock: json['stock'] ?? 0,
       thumbnail: json['thumbnail'] ?? '',
       specificationName: json['specification_name'],

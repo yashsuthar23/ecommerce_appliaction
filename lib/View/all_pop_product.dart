@@ -1349,6 +1349,7 @@ class _AnimatedProductCardState extends State<_AnimatedProductCard>
                     discountPrice: widget.product.discountPrice ?? 0,
                     previousPrice:
                     (widget.product.previousPrice ?? 0).toDouble(),
+                    gstRate: widget.product.gstRate ?? 18.0,
                     attributes: const [],
                   ),
                 );

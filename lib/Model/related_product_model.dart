@@ -32,6 +32,7 @@ class RelatedProduct {
   final String photo;
   final String thumbnail;
   final double discountPrice;
+  final double gstRate;
   final double? previousPrice;
   final int stock;
   final String details;
@@ -48,6 +49,7 @@ class RelatedProduct {
     required this.photo,
     required this.thumbnail,
     required this.discountPrice,
+    this.gstRate = 18.0,
     this.previousPrice,
     required this.stock,
     required this.details,
@@ -66,6 +68,7 @@ class RelatedProduct {
       photo: json['photo'] ?? '',
       thumbnail: json['thumbnail'] ?? '',
       discountPrice: double.tryParse(json['discount_price'].toString()) ?? 0.0,
+      gstRate: double.tryParse((json['gst_rate'] ?? json['tax_rate'] ?? json['gst_percentage'] ?? 18).toString()) ?? 18.0,
       previousPrice: json['previous_price'] != null
           ? double.tryParse(json['previous_price'].toString())
           : null,

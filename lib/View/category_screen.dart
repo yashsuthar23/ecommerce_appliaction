@@ -2376,15 +2376,32 @@ class LocationHelper {
       throw Exception("Location permission permanently denied.");
     }
 
-    // LocationAccuracy.medium can resolve via network/cell-tower positioning
-    // on Android, which sometimes lands on a coarse, wrong point (e.g. the
-    // city center) instead of the actual GPS fix. Force a real high-accuracy
-    // GPS reading instead, with a timeout so it doesn't hang if signal is
-    // weak (e.g. indoors).
-    final position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.best,
-      timeLimit: const Duration(seconds: 15),
-    );
+    // ⭐ Fix: cold GPS fix (especially right after login) can take longer
+    // than 15s to get a satellite lock. Instead of failing immediately and
+    // forcing the user to manually retry, try up to 2 times with a longer
+    // timeout — this keeps everything automatic, no manual tap needed.
+    Position? position;
+    Object? lastError;
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.best,
+          timeLimit: const Duration(seconds: 25), // 15 -> 25
+        );
+        break; // success
+      } catch (e) {
+        lastError = e;
+        // GPS chip might just be warming up — brief pause before retry.
+        if (attempt == 0) {
+          await Future.delayed(const Duration(seconds: 1));
+        }
+      }
+    }
+
+    if (position == null) {
+      throw lastError ?? Exception("Couldn't fetch address.");
+    }
 
     final uri = Uri.parse(
       "https://nominatim.openstreetmap.org/reverse?format=json&lat=${position.latitude}&lon=${position.longitude}&addressdetails=1",
@@ -2411,9 +2428,6 @@ class LocationHelper {
     final country = (address['country'] ?? "").toString();
     final pincode = address['postcode'];
 
-    // Flipkart/Amazon-style: show the full "Area, City, State – Pincode,
-    // Country" label (e.g. "Bodakdev, Ahmedabad, Gujarat – 380054, India")
-    // instead of just the bare locality name.
     final label = _buildFullLabel(
       area: area,
       city: city,

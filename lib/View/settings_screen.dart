@@ -1083,36 +1083,21 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _performLogout() async {
     try {
-      final prefs =
-      await SharedPreferences
-          .getInstance();
+      // IMPORTANT: this is a logout, NOT account deletion.
+      // Backend user/account data is never deleted here.
+      await LoginController.logout();
 
-      await prefs.clear();
-
-      if (Get.isRegistered<
-          LoginController>()) {
-        Get.delete<LoginController>(
-          force: true,
-        );
-      }
-
-      if (Get.isRegistered<
-          ProfileController>()) {
-        Get.delete<ProfileController>(
-          force: true,
-        );
+      if (Get.isRegistered<LoginController>()) {
+        Get.delete<LoginController>(force: true);
       }
 
       Get.offAll(
-            () => const LoginPage(
-          isLogin: true,
-        ),
+        () => const LoginPage(isLogin: true),
       );
     } catch (e) {
+      debugPrint('Logout error => $e');
       Get.offAll(
-            () => const LoginPage(
-          isLogin: true,
-        ),
+        () => const LoginPage(isLogin: true),
       );
     }
   }
@@ -1122,14 +1107,12 @@ class _SettingsScreenState extends State<SettingsScreen>
   // ---------------------------------------------------------------------------
 
   Future<void> _performDeleteAccount() async {
-    try {
-      await _performLogout();
-    } catch (e) {
-      Get.offAll(
-            () => const LoginPage(
-          isLogin: true,
-        ),
-      );
-    }
+    // Account deletion requires a real backend DELETE endpoint.
+    // Do NOT call logout here and claim that the account was deleted.
+    Get.snackbar(
+      'Delete Account',
+      'Permanent account deletion requires the backend delete-account API.',
+      snackPosition: SnackPosition.BOTTOM,
+    );
   }
 }

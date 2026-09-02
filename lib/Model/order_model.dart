@@ -177,6 +177,7 @@ class CartItem {
     this.qty,
     this.price,
     this.mainPrice,
+    this.gstRate = 18.0,
     this.photo,
     this.itemType,
     this.itemLN,
@@ -191,6 +192,7 @@ class CartItem {
   final int? qty;
   final double? price;
   final double? mainPrice;
+  final double gstRate;
   final String? photo;
   final String? itemType;
   final dynamic itemLN;
@@ -215,6 +217,7 @@ class CartItem {
           ? json["qty"]
           : int.tryParse(json["qty"].toString()),
       price: json["price"]?.toDouble(),
+      gstRate: double.tryParse((json["gst_rate"] ?? json["tax_rate"] ?? json["gst_percentage"] ?? 18).toString()) ?? 18.0,
       mainPrice: json["main_price"]?.toDouble(),
       photo: json["photo"],
       itemType: json["item_type"],

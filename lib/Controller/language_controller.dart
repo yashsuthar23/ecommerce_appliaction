@@ -66,4 +66,19 @@ class LanguageController extends GetxController {
       debugPrint('Failed to save language: $e');
     }
   }
+
+  /// Reset language to the app default (English).
+  Future<void> resetToDefault() async {
+    locale.value = defaultLocale;
+    Get.updateLocale(defaultLocale);
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_languageCodeKey);
+      await prefs.remove(_countryCodeKey);
+    } catch (e) {
+      debugPrint('Failed to reset language: $e');
+    }
+  }
+
 }

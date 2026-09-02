@@ -1,6 +1,6 @@
 import 'package:get/get.dart';
-import '../api/related_product_api.dart';
-import '../model/related_product_model.dart';
+import '../Api/related_product_api.dart';
+import '../Model/related_product_model.dart';
 
 class RelatedProductController extends GetxController {
   RxBool isLoading = false.obs;

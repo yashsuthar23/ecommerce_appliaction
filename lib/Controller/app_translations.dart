@@ -427,6 +427,13 @@ class AppTranslations extends Translations {
 
     // Product details screen
     'no_reviews_yet': 'No Reviews Yet',
+    'write_a_review': 'Write a Review',
+    'review_title': 'Review title',
+    'your_review': 'Your review',
+    'select_rating': 'Select a rating',
+    'select_rating_hint': 'Please tap a star to rate this product',
+    'thank_you': 'Thank you!',
+    'submit_review': 'Submit Review',
 
     // Misc controller messages
     'token_not_found': 'Token not found',
@@ -847,6 +854,13 @@ class AppTranslations extends Translations {
 
     // Product details screen
     'no_reviews_yet': 'अभी तक कोई समीक्षा नहीं',
+    'write_a_review': 'समीक्षा लिखें',
+    'review_title': 'समीक्षा शीर्षक',
+    'your_review': 'आपकी समीक्षा',
+    'select_rating': 'रेटिंग चुनें',
+    'select_rating_hint': 'कृपया इस उत्पाद को रेट करने के लिए एक स्टार पर टैप करें',
+    'thank_you': 'धन्यवाद!',
+    'submit_review': 'समीक्षा सबमिट करें',
 
     // Misc controller messages
     'token_not_found': 'टोकन नहीं मिला',
@@ -1267,6 +1281,13 @@ class AppTranslations extends Translations {
 
     // Product details screen
     'no_reviews_yet': 'હજુ સુધી કોઈ સમીક્ષા નથી',
+    'write_a_review': 'સમીક્ષા લખો',
+    'review_title': 'સમીક્ષા શીર્ષક',
+    'your_review': 'તમારી સમીક્ષા',
+    'select_rating': 'રેટિંગ પસંદ કરો',
+    'select_rating_hint': 'કૃપા કરીને આ પ્રોડક્ટને રેટ કરવા માટે એક સ્ટાર પર ટેપ કરો',
+    'thank_you': 'આભાર!',
+    'submit_review': 'સમીક્ષા સબમિટ કરો',
 
     // Misc controller messages
     'token_not_found': 'ટોકન મળ્યું નથી',

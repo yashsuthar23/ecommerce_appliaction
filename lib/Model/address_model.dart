@@ -25,8 +25,11 @@ class AddressData {
   String? shipAddress2;
   String? shipZip;
   String? shipCity;
+  String? shipDistrict;
+  String? shipState;
   String? shipCountry;
   String? shipCompany;
+  double? deliveryCharge;
 
   String? billAddress1;
   String? billAddress2;
@@ -40,8 +43,11 @@ class AddressData {
     this.shipAddress2,
     this.shipZip,
     this.shipCity,
+    this.shipDistrict,
+    this.shipState,
     this.shipCountry,
     this.shipCompany,
+    this.deliveryCharge,
     this.billAddress1,
     this.billAddress2,
     this.billZip,
@@ -56,8 +62,11 @@ class AddressData {
       shipAddress2: json["ship_address2"],
       shipZip: json["ship_zip"],
       shipCity: json["ship_city"],
+      shipDistrict: json["ship_district"] ?? json["district"],
+      shipState: json["ship_state"] ?? json["state"],
       shipCountry: json["ship_country"],
       shipCompany: json["ship_company"],
+      deliveryCharge: double.tryParse((json["delivery_charge"] ?? json["shipping_charge"] ?? json["shipping_cost"] ?? "").toString()),
 
       billAddress1: json["bill_address1"],
       billAddress2: json["bill_address2"],
@@ -74,8 +83,11 @@ class AddressData {
       "ship_address2": shipAddress2,
       "ship_zip": shipZip,
       "ship_city": shipCity,
+      "ship_district": shipDistrict,
+      "ship_state": shipState,
       "ship_country": shipCountry,
       "ship_company": shipCompany,
+      "delivery_charge": deliveryCharge,
 
       "bill_address1": billAddress1,
       "bill_address2": billAddress2,

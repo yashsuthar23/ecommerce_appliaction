@@ -36,6 +36,7 @@ class WishlistItem {
   final String? details;
   final String photo;
   final double discountPrice;
+  final double gstRate;
   final double previousPrice;
   final int stock;
   final String thumbnail;
@@ -53,6 +54,7 @@ class WishlistItem {
     this.details,
     required this.photo,
     required this.discountPrice,
+    this.gstRate = 18.0,
     required this.previousPrice,
     required this.stock,
     required this.thumbnail,
@@ -73,6 +75,7 @@ class WishlistItem {
       photo: json['photo'] ?? '',
       discountPrice:
       double.tryParse(json['discount_price'].toString()) ?? 0.0,
+      gstRate: double.tryParse((json['gst_rate'] ?? json['tax_rate'] ?? json['gst_percentage'] ?? 18).toString()) ?? 18.0,
       previousPrice:
       double.tryParse(json['previous_price'].toString()) ?? 0.0,
       stock: json['stock'] ?? 0,

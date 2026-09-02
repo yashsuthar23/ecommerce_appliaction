@@ -39,6 +39,7 @@ class SearchProduct {
   final String? details;
   final String photo;
   final double discountPrice;
+  final double gstRate;
   final double? previousPrice;
   final int stock;
   final int status;
@@ -60,6 +61,7 @@ class SearchProduct {
     this.details,
     required this.photo,
     required this.discountPrice,
+    this.gstRate = 18.0,
     this.previousPrice,
     required this.stock,
     required this.status,
@@ -83,6 +85,7 @@ class SearchProduct {
       details: json['details']?.toString(),
       photo: json['photo']?.toString() ?? '',
       discountPrice: double.tryParse(json['discount_price'].toString()) ?? 0.0,
+      gstRate: double.tryParse((json['gst_rate'] ?? json['tax_rate'] ?? json['gst_percentage'] ?? 18).toString()) ?? 18.0,
       previousPrice: json['previous_price'] == null
           ? null
           : double.tryParse(json['previous_price'].toString()),

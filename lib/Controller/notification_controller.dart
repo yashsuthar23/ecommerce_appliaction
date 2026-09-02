@@ -93,4 +93,11 @@ class NotificationController extends GetxController {
     _notifications.clear();
     _saveToPrefs();
   }
+
+  /// Completely reset local notifications for the current session.
+  Future<void> resetForLogout() async {
+    _notifications.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefKey);
+  }
 }

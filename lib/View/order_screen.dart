@@ -11,6 +11,7 @@ import 'order_details_screen.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/gst_controller.dart';
 class OrderScreen extends StatefulWidget {
   const OrderScreen({super.key});
 
@@ -123,11 +124,31 @@ class _OrderScreenState extends State<OrderScreen> {
     return double.tryParse(order.discount ?? '') ?? 0.0;
   }
 
+  double getOrderCgst(Datum order) {
+    double total = 0;
+    order.cart?.items.forEach((key, item) {
+      final amount = (item.price ?? 0) * (item.qty ?? 1);
+      total += GstCalculator.cgst(amount: amount, gstRate: item.gstRate);
+    });
+    return total;
+  }
+
+  double getOrderSgst(Datum order) {
+    double total = 0;
+    order.cart?.items.forEach((key, item) {
+      final amount = (item.price ?? 0) * (item.qty ?? 1);
+      total += GstCalculator.sgst(amount: amount, gstRate: item.gstRate);
+    });
+    return total;
+  }
+
   double getOrderGrandTotal(Datum order) {
     final subtotal = getOrderTotal(order);
     final shippingAmount = getOrderShipping(order);
     final discountAmount = getOrderDiscount(order);
-    final grandTotal = subtotal + shippingAmount - discountAmount;
+    final gstAmount = getOrderCgst(order) + getOrderSgst(order);
+    final grandTotal =
+        subtotal + shippingAmount - discountAmount + gstAmount;
     return grandTotal < 0 ? 0.0 : grandTotal;
   }
 
@@ -946,6 +967,7 @@ class _OrderScreenState extends State<OrderScreen> {
           photo: imageUrl(product.photo),
           discountPrice: product.price ?? 0.0,
           previousPrice: product.price ?? 0.0,
+          gstRate: product.gstRate,
           attributes: activeCartAttributes,
         ),
       );

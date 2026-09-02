@@ -39,6 +39,7 @@ class Data {
   int? subcategoryId;
   dynamic childcategoryId;
   int? taxId;
+  double? gstRate;
   int? brandId;
   String? name;
   String? slug;
@@ -77,6 +78,7 @@ class Data {
     this.subcategoryId,
     this.childcategoryId,
     this.taxId,
+    this.gstRate,
     this.brandId,
     this.name,
     this.slug,
@@ -116,6 +118,7 @@ class Data {
     subcategoryId = json['subcategory_id'];
     childcategoryId = json['childcategory_id'];
     taxId = json['tax_id'];
+    gstRate = double.tryParse((json['gst_rate'] ?? json['tax_rate'] ?? json['gst_percentage'] ?? 18).toString());
     brandId = json['brand_id'];
     name = json['name'];
     slug = json['slug'];
@@ -170,6 +173,7 @@ class Data {
     dataMap['subcategory_id'] = subcategoryId;
     dataMap['childcategory_id'] = childcategoryId;
     dataMap['tax_id'] = taxId;
+    dataMap['gst_rate'] = gstRate;
     dataMap['brand_id'] = brandId;
     dataMap['name'] = name;
     dataMap['slug'] = slug;

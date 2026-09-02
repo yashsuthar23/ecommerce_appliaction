@@ -16,6 +16,8 @@ import 'category_screen.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/gst_controller.dart';
+import '../Controller/delivery_charge_controller.dart';
 /// Stages the "Proceed To Checkout" button morphs through:
 /// idle -> processing (address check / prep) -> ready (brief pulse right
 /// before Razorpay's native sheet opens) -> back to idle once the user
@@ -103,7 +105,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   double get subtotal => cartController.subtotal;
 
-  double get shipping => cartController.shipping;
+  double get shipping {
+    final address = Get.isRegistered<AddressController>()
+        ? Get.find<AddressController>().address.value
+        : null;
+    cartController.setDeliveryAddress(address);
+    return cartController.shipping;
+  }
 
   double get discount => cartController.discountAmount.value;
 
@@ -476,6 +484,32 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                     ),
                                   ),
                                 ],
+
+                                const SizedBox(height: 10),
+                                if (!cartController.isInterState) ...[
+                                  _priceRow(
+                                    "CGST${cartController.hasMixedGstRates ? '' : ' (${(cartController.cartItems.first.gstRate / 2).toStringAsFixed(0)}%)'}",
+                                    cartController.cgst,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  _priceRow(
+                                    "SGST${cartController.hasMixedGstRates ? '' : ' (${(cartController.cartItems.first.gstRate / 2).toStringAsFixed(0)}%)'}",
+                                    cartController.sgst,
+                                  ),
+                                ] else ...[
+                                  _priceRow(
+                                    "IGST${cartController.hasMixedGstRates ? '' : ' (${cartController.cartItems.first.gstRate.toStringAsFixed(0)}%)'}",
+                                    cartController.igst,
+                                  ),
+                                ],
+                                const SizedBox(height: 3),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    "GST is added to the subtotal",
+                                    style: TextStyle(color: _onBgFainter, fontSize: 11),
+                                  ),
+                                ),
 
                                 Padding(
                                   padding: EdgeInsets.symmetric(vertical: 10),

@@ -1,10 +1,20 @@
 import 'package:get/get.dart';
 import '../Api/product_detail_api.dart';
 import '../Model/product_detail_model.dart';
+import 'local_review_store.dart';
+import 'profile_controller.dart';
 import '../View/emi_options_sheet.dart'; // adjust path if EmiOptionsSheet lives elsewhere
+
+class ReviewSubmitResult {
+  final bool success;
+  final String message;
+
+  ReviewSubmitResult({required this.success, required this.message});
+}
 
 class ProductDetailController extends GetxController {
   final RxBool isLoading = false.obs;
+  final RxBool isSubmittingReview = false.obs;
 
   final Rx<ProductDetailModel?> productDetail = Rx<ProductDetailModel?>(null);
 
@@ -26,6 +36,7 @@ class ProductDetailController extends GetxController {
 
       if (response != null) {
         productDetail.value = response;
+        await _mergeLocalReviews(productId);
         print("✅ Product loaded successfully: ${response.data.product.name}");
       } else {
         Get.snackbar(
@@ -44,6 +55,57 @@ class ProductDetailController extends GetxController {
       );
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  /// Inserts any on-device-only reviews (see [LocalReviewStore]) at the
+  /// front of the freshly-fetched review list so they appear alongside
+  /// the server's reviews without needing a backend endpoint.
+  Future<void> _mergeLocalReviews(int productId) async {
+    final local = await LocalReviewStore.getReviews(productId);
+    if (local.isEmpty || productDetail.value == null) return;
+
+    productDetail.value!.data.reviews.insertAll(0, local);
+    productDetail.refresh();
+  }
+
+  int _currentUserId() {
+    if (Get.isRegistered<ProfileController>()) {
+      return Get.find<ProfileController>().user.value?.id ?? 0;
+    }
+    return 0;
+  }
+
+  /// Saves a review locally (no backend endpoint exists for this yet — see
+  /// [LocalReviewStore]) and merges it into the currently displayed list
+  /// so it shows up immediately. Only visible on this device.
+  Future<ReviewSubmitResult> submitReview({
+    required int productId,
+    required int rating,
+    required String subject,
+    required String review,
+  }) async {
+    isSubmittingReview.value = true;
+    try {
+      final newReview = await LocalReviewStore.addReview(
+        productId,
+        userId: _currentUserId(),
+        rating: rating,
+        subject: subject,
+        review: review,
+      );
+
+      if (productDetail.value != null) {
+        productDetail.value!.data.reviews.insert(0, newReview);
+        productDetail.refresh();
+      }
+
+      return ReviewSubmitResult(success: true, message: "Review saved on this device");
+    } catch (e) {
+      print("❌ Local Review Save Error: $e");
+      return ReviewSubmitResult(success: false, message: "Could not save your review");
+    } finally {
+      isSubmittingReview.value = false;
     }
   }
 

@@ -1377,6 +1377,7 @@ class _AddToCartButtonState extends State<_AddToCartButton> {
                           photo: widget.product.photo ?? "",
                           discountPrice: widget.product.discountPrice ?? 0,
                           previousPrice: widget.product.previousPrice ?? 0,
+                          gstRate: widget.product.gstRate ?? 18.0,
                           attributes: [],
                         ),
                       );

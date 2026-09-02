@@ -3,11 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../api/login_api.dart';
-import '../model/login_model.dart';
+import '../Api/login_api.dart';
+import '../Model/login_model.dart';
 import '../View/category_screen.dart';
 import '../Controller/cart_controller.dart';
 import '../Controller/profile_controller.dart';
+import '../Controller/theme_controller.dart';
+import '../Controller/language_controller.dart';
+import '../Controller/notification_controller.dart';
+import '../Controller/wishlist_controller.dart';
+import '../Controller/local_review_store.dart';
 
 class LoginController extends GetxController {
   final LoginApi api = LoginApi();
@@ -235,13 +240,68 @@ class LoginController extends GetxController {
   // LOGOUT
   // ============================================================
 
+  /// Logout only clears the current login session and local/user-specific
+  /// customization. It NEVER deletes the backend account or account data.
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
 
+    // ------------------------------------------------------------
+    // 1. Clear authentication/session only.
+    // Backend account, orders, addresses, wishlist, etc. are untouched.
+    // ------------------------------------------------------------
     await prefs.remove("token");
+    await prefs.remove("access_token");
     await prefs.remove("user_name");
     await prefs.remove("user_email");
+    await prefs.remove("user_id");
     await prefs.setBool("is_logged_in", false);
+
+    // Login-screen convenience data should not carry the previous user's
+    // identity into the next session.
+    await prefs.remove("remember_me");
+    await prefs.remove("remembered_email");
+
+    // ------------------------------------------------------------
+    // 2. Reset local app customization.
+    // ------------------------------------------------------------
+    if (Get.isRegistered<ThemeController>()) {
+      await Get.find<ThemeController>().resetToDefault();
+    }
+
+    if (Get.isRegistered<LanguageController>()) {
+      await Get.find<LanguageController>().resetToDefault();
+    }
+
+    // ------------------------------------------------------------
+    // 3. Clear only in-memory/local user-session state.
+    // ------------------------------------------------------------
+    if (Get.isRegistered<CartController>()) {
+      Get.find<CartController>().clearCart();
+    }
+
+    if (Get.isRegistered<WishlistController>()) {
+      Get.find<WishlistController>().clearWishlist();
+    }
+
+    if (Get.isRegistered<NotificationController>()) {
+      await Get.find<NotificationController>().resetForLogout();
+    }
+
+    if (Get.isRegistered<ProfileController>()) {
+      final profile = Get.find<ProfileController>();
+      profile.user.value = null;
+      profile.selectedImage.value = null;
+      profile.errorMessage.value = '';
+    }
+
+    // Local reviews are device-only/user-session data in this project.
+    // Remove them so another user on the same device cannot see them.
+    final allKeys = prefs.getKeys().toList();
+    for (final key in allKeys) {
+      if (key.startsWith('local_reviews_')) {
+        await prefs.remove(key);
+      }
+    }
   }
 
   @override

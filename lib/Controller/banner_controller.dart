@@ -1,6 +1,6 @@
 import 'package:get/get.dart';
-import '../api/banner_api.dart';
-import '../model/banner_model.dart';
+import '../Api/banner_api.dart';
+import '../Model/banner_model.dart';
 
 class BannerController extends GetxController {
   final BannerApi api = BannerApi();

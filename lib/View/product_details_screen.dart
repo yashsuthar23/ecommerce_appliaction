@@ -25,7 +25,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' as latlong;
 import 'emi_options_sheet.dart';
 import 'cart_screen.dart';
-import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
 import 'category_screen.dart'; // for CategoryScreenHelpers.trackRecentlyViewed
 
@@ -366,6 +365,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         photo: product.photo,
         discountPrice: product.discountPrice,
         previousPrice: 0,
+        gstRate: detail.data.product.gstRate,
 
         // Empty attributes for Add To Cart
         attributes: requireAttributes
@@ -1967,24 +1967,38 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
+  /// Average rating computed live from a reviews list, rather than the
+  /// server's `avg_rating` field — needed because locally-saved reviews
+  /// (see LocalReviewStore) aren't known to the backend and would
+  /// otherwise leave badges/headers showing a stale or zero average.
+  double _avgRatingOf(List<Review> reviews) {
+    if (reviews.isEmpty) return 0.0;
+    return reviews.map((r) => r.rating).reduce((a, b) => a + b) /
+        reviews.length;
+  }
+
   Widget buildReviewsSection(ProductDetailData data) {
     final List<Review> reviews = data.reviews;
 
     if (reviews.isEmpty) {
       return glassCard(
         child: Padding(
-          padding: EdgeInsets.all(20),
-          child: Center(
-            child: Text(
-              'no_reviews_yet'.tr,
-              style: TextStyle(color: _onBgMuted),
-            ),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Text('no_reviews_yet'.tr, style: TextStyle(color: _onBgMuted)),
+              const SizedBox(height: 14),
+              _buildWriteReviewButton(),
+            ],
           ),
         ),
       );
     }
 
-    double avgRating = data.avgRating;
+    // Recomputed from the visible reviews list (not data.avgRating) so
+    // locally-added reviews — which the backend doesn't know about — are
+    // reflected immediately instead of showing a stale/zero average.
+    final double avgRating = _avgRatingOf(reviews);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1995,13 +2009,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "Customer Reviews",
-                  style: TextStyle(
-                    color: _onBg,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Customer Reviews",
+                      style: TextStyle(
+                        color: _onBg,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    _buildWriteReviewButton(compact: true),
+                  ],
                 ),
 
                 const SizedBox(height: 10),
@@ -2175,6 +2195,232 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     );
   }
 
+  /// Small pill button that opens the write-review bottom sheet.
+  /// [compact] trims padding/label so it fits inline next to the
+  /// "Customer Reviews" heading; the non-compact version is used in the
+  /// empty state where there's more room.
+  Widget _buildWriteReviewButton({bool compact = false}) {
+    return OutlinedButton.icon(
+      onPressed: _showWriteReviewSheet,
+      icon: Icon(
+        Icons.rate_review_outlined,
+        size: compact ? 16 : 18,
+        color: primary,
+      ),
+      label: Text(
+        compact ? "write_a_review".tr : "write_a_review".tr,
+        style: TextStyle(color: primary, fontWeight: FontWeight.w600),
+      ),
+      style: OutlinedButton.styleFrom(
+        side: BorderSide(color: primary.withOpacity(.6)),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 20,
+          vertical: compact ? 8 : 10,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+    );
+  }
+
+  /// Opens the "Write a Review" bottom sheet: star selector + title +
+  /// comment, then posts it via ProductDetailController.submitReview and
+  /// silently refreshes the product detail data on success.
+  void _showWriteReviewSheet() {
+    int selectedRating = 0;
+    final subjectController = TextEditingController();
+    final reviewController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: darkBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  border: Border.all(color: _cardBorder),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: _onBgFainter,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        "write_a_review".tr,
+                        style: TextStyle(
+                          color: _onBg,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      /// Interactive star selector
+                      Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(5, (i) {
+                            final starIndex = i + 1;
+                            return IconButton(
+                              onPressed: () {
+                                setSheetState(() => selectedRating = starIndex);
+                              },
+                              icon: Icon(
+                                starIndex <= selectedRating
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                                color: Colors.amber,
+                                size: 34,
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      TextFormField(
+                        controller: subjectController,
+                        style: TextStyle(color: _onBg),
+                        maxLength: 60,
+                        decoration: InputDecoration(
+                          labelText: "review_title".tr,
+                          labelStyle: TextStyle(color: _onBgMuted),
+                          filled: true,
+                          fillColor: _fieldBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? "required_field".tr
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+
+                      TextFormField(
+                        controller: reviewController,
+                        style: TextStyle(color: _onBg),
+                        maxLines: 4,
+                        maxLength: 500,
+                        decoration: InputDecoration(
+                          labelText: "your_review".tr,
+                          labelStyle: TextStyle(color: _onBgMuted),
+                          filled: true,
+                          fillColor: _fieldBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? "required_field".tr
+                            : null,
+                      ),
+                      const SizedBox(height: 8),
+
+                      SizedBox(
+                        width: double.infinity,
+                        child: Obx(
+                          () => ElevatedButton(
+                            onPressed: controller.isSubmittingReview.value
+                                ? null
+                                : () async {
+                                    if (selectedRating == 0) {
+                                      Get.snackbar(
+                                        "select_rating".tr,
+                                        "select_rating_hint".tr,
+                                        snackPosition: SnackPosition.BOTTOM,
+                                      );
+                                      return;
+                                    }
+                                    if (!formKey.currentState!.validate())
+                                      return;
+
+                                    final result = await controller
+                                        .submitReview(
+                                          productId: widget.productId,
+                                          rating: selectedRating,
+                                          subject: subjectController.text
+                                              .trim(),
+                                          review: reviewController.text.trim(),
+                                        );
+
+                                    if (!mounted) return;
+                                    Navigator.of(sheetContext).pop();
+
+                                    Get.snackbar(
+                                      result.success
+                                          ? "thank_you".tr
+                                          : "error".tr,
+                                      result.message,
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: result.success
+                                          ? Colors.green.withOpacity(.9)
+                                          : Colors.red.withOpacity(.9),
+                                      colorText: Colors.white,
+                                    );
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: primary,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: controller.isSubmittingReview.value
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    "submit_review".tr,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   /// ---------------------------------------------------------------------
   /// Frequently Bought Together
   /// Disabled (dimmed + non-interactive) when main product is out of stock
@@ -2344,6 +2590,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                       photo: item.photo,
                                       discountPrice: item.discountPrice,
                                       previousPrice: 0,
+                                      gstRate: item.gstRate,
                                       attributes: [],
                                     ),
                                   );
@@ -2685,7 +2932,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         .map((i) => relatedController.relatedProducts[i])
         .toList();
 
-    final mainRating = controller.productDetail.value?.data.avgRating;
+    final mainRating = _avgRatingOf(
+      controller.productDetail.value?.data.reviews ?? const [],
+    );
 
     // Compute the lowest price among everything being compared so we can
     // flag it — a real Amazon/Flipkart-style "Best Price" callout.
@@ -2788,6 +3037,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                       photo: item.photo,
                                       discountPrice: item.discountPrice,
                                       previousPrice: 0,
+                                      gstRate: item.gstRate,
                                       attributes: [],
                                     ),
                                   );
@@ -3567,7 +3817,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                         children: [
                           // Flipkart Assured / Amazon's Choice style trust badge
                           if (!outOfStock &&
-                              data.avgRating >= 4.0 &&
+                              _avgRatingOf(data.reviews) >= 4.0 &&
                               data.reviews.length >= 3) ...[
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -3638,7 +3888,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      data.avgRating.toStringAsFixed(1),
+                                      _avgRatingOf(
+                                        data.reviews,
+                                      ).toStringAsFixed(1),
                                       style: const TextStyle(
                                         color: Colors.black,
                                         fontWeight: FontWeight.bold,

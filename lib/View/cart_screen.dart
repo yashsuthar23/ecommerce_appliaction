@@ -8,6 +8,8 @@ import 'payment_screen.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/gst_controller.dart';
+import '../Controller/delivery_charge_controller.dart';
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
 
@@ -73,6 +75,10 @@ class _CartScreenState extends State<CartScreen> {
   bool get _hasValidAddress {
     final addr = addressController.address.value;
     return addr != null && (addr.shipAddress1 ?? '').trim().isNotEmpty;
+  }
+
+  void _syncDeliveryAddress() {
+    controller.setDeliveryAddress(addressController.address.value);
   }
 
   final List<Map<String, dynamic>> coupons = [
@@ -797,12 +803,17 @@ class _CartScreenState extends State<CartScreen> {
 
   Widget _bottomSection() {
     return Obx(() {
+      _syncDeliveryAddress();
       final subtotal = controller.subtotal;
       final isFreeShip = shippingCoupon != null;
       final shipping = isFreeShip ? 0.0 : controller.shipping;
       final bulkDiscount = _totalBulkDiscount;
 
-      final rawTotal = subtotal + shipping - discountAmount - bulkDiscount;
+      final gstAmount = controller.isInterState
+          ? controller.igst
+          : controller.cgst + controller.sgst;
+      final rawTotal =
+          subtotal + shipping - discountAmount - bulkDiscount + gstAmount;
       final finalTotal = rawTotal < 0 ? 0.0 : rawTotal;
 
       return Container(
@@ -832,7 +843,11 @@ class _CartScreenState extends State<CartScreen> {
               _priceRow(
                 "Shipping",
                 shipping,
-                trailingText: isFreeShip ? "FREE" : null,
+                trailingText: isFreeShip
+                    ? "FREE"
+                    : DeliveryChargeCalculator.label(
+                        addressController.address.value,
+                      ),
               ),
               if (bulkDiscount > 0) ...[
                 const SizedBox(height: 8),
@@ -842,6 +857,31 @@ class _CartScreenState extends State<CartScreen> {
                 const SizedBox(height: 8),
                 _priceRow("Discount", -discountAmount, isDiscount: true),
               ],
+              const SizedBox(height: 8),
+              if (!controller.isInterState) ...[
+                _priceRow(
+                  "CGST${controller.hasMixedGstRates ? '' : ' (${(controller.cartItems.first.gstRate / 2).toStringAsFixed(0)}%)'}",
+                  controller.cgst,
+                ),
+                const SizedBox(height: 8),
+                _priceRow(
+                  "SGST${controller.hasMixedGstRates ? '' : ' (${(controller.cartItems.first.gstRate / 2).toStringAsFixed(0)}%)'}",
+                  controller.sgst,
+                ),
+              ] else ...[
+                _priceRow(
+                  "IGST${controller.hasMixedGstRates ? '' : ' (${controller.cartItems.first.gstRate.toStringAsFixed(0)}%)'}",
+                  controller.igst,
+                ),
+              ],
+              const SizedBox(height: 3),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  "GST is added to the subtotal",
+                  style: TextStyle(color: _onBgFaint, fontSize: 11),
+                ),
+              ),
               Divider(color: _tileBorder, height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

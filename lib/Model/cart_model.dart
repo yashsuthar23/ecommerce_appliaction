@@ -2,17 +2,20 @@ class CartModel {
   final bool status;
   final int count;
   final List<CartItem> data;
+  final double? shippingCharge;
 
   CartModel({
     required this.status,
     required this.count,
     required this.data,
+    this.shippingCharge,
   });
 
   factory CartModel.fromJson(Map<String, dynamic> json) {
     return CartModel(
       status: json["status"] ?? false,
       count: json["count"] ?? 0,
+      shippingCharge: double.tryParse((json["shipping_charge"] ?? json["delivery_charge"] ?? json["shipping_cost"] ?? "").toString()),
       data: json["data"] == null
           ? []
           : List<CartItem>.from(
@@ -31,6 +34,7 @@ class CartItem {
   final String photo;
   final double discountPrice;
   final double previousPrice;
+  final double gstRate;
   final List<Attribute> attributes;
 
   CartItem({
@@ -42,6 +46,7 @@ class CartItem {
     required this.photo,
     required this.discountPrice,
     required this.previousPrice,
+    this.gstRate = 18.0,
     required this.attributes,
   });
 
@@ -57,6 +62,7 @@ class CartItem {
       double.tryParse(json["discount_price"].toString()) ?? 0.0,
       previousPrice:
       double.tryParse(json["previous_price"].toString()) ?? 0.0,
+      gstRate: double.tryParse((json["gst_rate"] ?? json["tax_rate"] ?? json["gst_percentage"] ?? 18).toString()) ?? 18.0,
       attributes: json["attributes"] == null
           ? []
           : List<Attribute>.from(

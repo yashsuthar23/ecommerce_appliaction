@@ -16,6 +16,7 @@ import 'cart_screen.dart';
 
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
+import '../Controller/gst_controller.dart';
 
 class OrderDetailScreen extends StatelessWidget {
   final Datum order;
@@ -120,16 +121,51 @@ class OrderDetailScreen extends StatelessWidget {
     return serverDiscount > bulk ? serverDiscount : bulk;
   }
 
-  /// PaymentScreen never charges tax — keep this in sync with
-  /// PaymentScreen/OrderScreen so Grand Total matches everywhere.
-  double getTaxAmount() => 0;
+  double _orderLineTaxableAmount(double lineAmount) {
+    final subtotal = getSubtotal();
+    if (subtotal <= 0) return lineAmount;
+    final discountShare = getDiscount() * (lineAmount / subtotal);
+    return (lineAmount - discountShare).clamp(0.0, double.infinity);
+  }
 
-  /// Grand Total = Subtotal + Shipping - Discount (no tax),
+  double getCgst() {
+    double total = 0;
+    order.cart?.items.forEach((key, item) {
+      final lineAmount = (item.price ?? 0) * (item.qty ?? 1);
+      total += GstCalculator.cgst(
+        amount: _orderLineTaxableAmount(lineAmount),
+        gstRate: item.gstRate,
+      );
+    });
+    return total;
+  }
+
+  double getSgst() {
+    double total = 0;
+    order.cart?.items.forEach((key, item) {
+      final lineAmount = (item.price ?? 0) * (item.qty ?? 1);
+      total += GstCalculator.sgst(
+        amount: _orderLineTaxableAmount(lineAmount),
+        gstRate: item.gstRate,
+      );
+    });
+    return total;
+  }
+
+  /// GST is calculated on top of the product selling price, so it is shown
+  /// as a breakdown AND added into Grand Total.
+
+  /// Grand Total = Subtotal + Shipping - Discount + GST,
   /// matching PaymentScreen's `total` and OrderScreen's `getOrderGrandTotal()`.
   /// This stays the "value of the order" figure everywhere — wallet usage
   /// never changes what Grand Total means, only what's shown alongside it.
-  double getGrandTotal(double subtotal, double shipping, double discount) {
-    return (subtotal + shipping) - discount;
+  double getGrandTotal(
+    double subtotal,
+    double shipping,
+    double discount, [
+    double gst = 0,
+  ]) {
+    return (subtotal + shipping + gst) - discount;
   }
 
   // 🆕 How much of this order's Grand Total was covered by wallet balance.
@@ -285,7 +321,7 @@ class OrderDetailScreen extends StatelessWidget {
       final subtotal = getSubtotal();
       final shippingFee = getShippingFee();
       final discount = getDiscount();
-      final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
+      final grandTotal = getGrandTotal(subtotal, shippingFee, discount, getCgst() + getSgst());
 
       final walletUsed = getWalletUsed();
       final amountPaid = getAmountPaid(grandTotal, walletUsed);
@@ -891,6 +927,44 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
                             ],
                           ),
 
+                          pw.Row(
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                "CGST",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                              pw.Text(
+                                "$cSign${getCgst().toStringAsFixed(2)}",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          ),
+                          pw.SizedBox(height: 4),
+                          pw.Row(
+                            mainAxisAlignment:
+                                pw.MainAxisAlignment.spaceBetween,
+                            children: [
+                              pw.Text(
+                                "SGST",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                              pw.Text(
+                                "$cSign${getSgst().toStringAsFixed(2)}",
+                                style: pw.TextStyle(fontSize: 9),
+                              ),
+                            ],
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            "GST is added to the subtotal",
+                            style: pw.TextStyle(
+                              fontSize: 7,
+                              color: PdfColors.grey600,
+                            ),
+                          ),
+
                           if (walletUsed > 0) ...[
                             pw.SizedBox(height: 4),
 
@@ -1320,7 +1394,7 @@ Grand Total: $cSign${grandTotal.toStringAsFixed(2)}
       final subtotal = getSubtotal();
       final shippingFee = getShippingFee();
       final discount = getDiscount();
-      final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
+      final grandTotal = getGrandTotal(subtotal, shippingFee, discount, getCgst() + getSgst());
       final walletUsed = getWalletUsed(); // 🆕
       final amountPaid = getAmountPaid(grandTotal, walletUsed); // 🆕
 
@@ -1394,7 +1468,7 @@ Thank you for shopping with us! 🎉
     final subtotal = getSubtotal();
     final shippingFee = getShippingFee();
     final discount = getDiscount();
-    final grandTotal = getGrandTotal(subtotal, shippingFee, discount);
+    final grandTotal = getGrandTotal(subtotal, shippingFee, discount, getCgst() + getSgst());
     final walletUsed = getWalletUsed(); // 🆕
     final amountPaid = getAmountPaid(grandTotal, walletUsed); // 🆕
     final isCancelled = order.orderStatus?.toLowerCase() == "cancelled";
@@ -1628,6 +1702,21 @@ Thank you for shopping with us! 🎉
                             valueColor: Colors.greenAccent,
                           ),
                         ],
+                        const SizedBox(height: 8),
+                        _summaryRow(
+                          "CGST",
+                          "$cSign${getCgst().toStringAsFixed(2)}",
+                        ),
+                        const SizedBox(height: 8),
+                        _summaryRow(
+                          "SGST",
+                          "$cSign${getSgst().toStringAsFixed(2)}",
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          "GST is added to the subtotal",
+                          style: TextStyle(color: _onBgFaint, fontSize: 11),
+                        ),
                         // 🆕 Wallet Used row — only shown for orders that
                         // actually redeemed wallet balance.
                         if (walletUsed > 0) ...[

@@ -1,6 +1,6 @@
 import 'package:get/get.dart';
-import '../api/category_api.dart';
-import '../model/category_model.dart';
+import '../Api/category_api.dart';
+import '../Model/category_model.dart';
 
 class CategoryController extends GetxController {
   var isLoading = false.obs;

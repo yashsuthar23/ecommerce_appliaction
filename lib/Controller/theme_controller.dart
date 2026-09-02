@@ -100,6 +100,22 @@ class ThemeController extends GetxController {
     }
   }
 
+
+  /// Reset all user-selected theme customization to the app defaults.
+  Future<void> resetToDefault() async {
+    themeMode.value = ThemeMode.system;
+    accentColor.value = AppColors.primary;
+    Get.forceAppUpdate();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_themeModeKey);
+      await prefs.remove(_accentColorKey);
+    } catch (e) {
+      debugPrint('Failed to reset theme: $e');
+    }
+  }
+
   /// Set Light Theme
   ThemeData get lightTheme {
     return ThemeData(

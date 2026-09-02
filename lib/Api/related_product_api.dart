@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../model/related_product_model.dart';
+import '../Model/related_product_model.dart';
 
 class RelatedProductApi {
   static Future<List<RelatedProduct>> getRelatedProducts(int productId) async {

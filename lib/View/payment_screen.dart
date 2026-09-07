@@ -18,6 +18,8 @@ import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
 import '../Controller/gst_controller.dart';
 import '../Controller/delivery_charge_controller.dart';
+import '../Controller/wallet_controller.dart';
+import '../Controller/local_order_wallet_store.dart';
 /// Stages the "Proceed To Checkout" button morphs through:
 /// idle -> processing (address check / prep) -> ready (brief pulse right
 /// before Razorpay's native sheet opens) -> back to idle once the user
@@ -122,6 +124,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   double get total => cartController.total;
 
+  // ⭐ Wallet-at-checkout: lets the user cover all or part of the order
+  // total from their in-app wallet balance (see wallet_controller.dart).
+  final WalletController walletController = Get.isRegistered<WalletController>()
+      ? Get.find<WalletController>()
+      : Get.put(WalletController(), permanent: true);
+  bool _useWallet = false;
+
+  double get walletApplied =>
+      _useWallet ? math.min(walletController.balance.value, total) : 0.0;
+
+  double get payableAmount => total - walletApplied;
+
   bool get _buttonBusy => _isProcessingPayment || _isCheckingAddress;
 
   @override
@@ -159,6 +173,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
     Get.off(
           () => _PlacingOrderScreen(
         razorpayPaymentId: response.paymentId,
+        paymentMethod: 'razorpay',
+        walletAmountUsed: walletApplied,
       ),
       transition: Transition.fadeIn,
       duration: const Duration(milliseconds: 300),
@@ -280,6 +296,29 @@ class _PaymentScreenState extends State<PaymentScreen> {
       return;
     }
 
+    // ⭐ Wallet-at-checkout: snapshot how much of the order is covered by
+    // wallet balance right now, and how much (if any) still needs to go
+    // through the payment gateway.
+    final walletUsed = walletApplied;
+    final payable = total - walletUsed;
+
+    if (payable <= 0.01) {
+      // Wallet covers the whole order — skip the gateway entirely.
+      setState(() {
+        _isProcessingPayment = true;
+        _checkoutStage = _CheckoutStage.ready;
+      });
+      Get.off(
+            () => _PlacingOrderScreen(
+          paymentMethod: 'wallet',
+          walletAmountUsed: walletUsed,
+        ),
+        transition: Transition.fadeIn,
+        duration: const Duration(milliseconds: 300),
+      );
+      return;
+    }
+
     selectedMethodType = 'razorpay';
 
     setState(() => _isProcessingPayment = true);
@@ -306,7 +345,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     try {
       razorpayController.openCheckout(
-        amount: total,
+        // Only charge whatever the wallet doesn't already cover.
+        amount: payable,
         name: 'eMart',
         description: 'Order Payment',
         contact: profileController.user.value?.phone ?? '7016236558',
@@ -524,6 +564,70 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                     big: true,
                                   ),
                                 ),
+
+                                // ⭐ Wallet-at-checkout — only shown when
+                                // there's actually a balance to use.
+                                if (walletController.balance.value > 0) ...[
+                                  const SizedBox(height: 16),
+                                  _FadeSlideIn(
+                                    delayMs: 90,
+                                    child: InkWell(
+                                      onTap: () => setState(
+                                            () => _useWallet = !_useWallet,
+                                      ),
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                          BorderRadius.circular(14),
+                                          color: _fieldBg,
+                                          border:
+                                          Border.all(color: _cardBorder),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Checkbox(
+                                              value: _useWallet,
+                                              activeColor: primary,
+                                              onChanged: (v) => setState(
+                                                    () => _useWallet =
+                                                    v ?? false,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                'Use Wallet Balance (₹${walletController.balance.value.toStringAsFixed(0)} available)',
+                                                style: TextStyle(
+                                                  color: _onBg,
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (walletApplied > 0) ...[
+                                    const SizedBox(height: 10),
+                                    _priceRow(
+                                      "Wallet Applied",
+                                      walletApplied,
+                                      isDiscount: true,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    _priceRow(
+                                      "Amount Payable",
+                                      payableAmount,
+                                      big: true,
+                                    ),
+                                  ],
+                                ],
 
                                 const SizedBox(height: 22),
 
@@ -942,9 +1046,13 @@ class _AwaitingPaymentScreen extends StatelessWidget {
 /// state left behind. This screen owns the order-create API call.
 class _PlacingOrderScreen extends StatefulWidget {
   final String? razorpayPaymentId;
+  final String paymentMethod;
+  final double walletAmountUsed;
 
   const _PlacingOrderScreen({
     this.razorpayPaymentId,
+    this.paymentMethod = 'razorpay',
+    this.walletAmountUsed = 0.0,
   });
 
   @override
@@ -959,6 +1067,9 @@ class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
   final AddressController addressController = Get.find<AddressController>();
   final OrderController orderController = Get.find<OrderController>();
   final ProfileController profileController = Get.find<ProfileController>();
+  final WalletController walletController = Get.isRegistered<WalletController>()
+      ? Get.find<WalletController>()
+      : Get.put(WalletController(), permanent: true);
 
   @override
   void initState() {
@@ -982,7 +1093,7 @@ class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
     final result = await orderController.createOrder(
       cartItems: cartController.cartItems,
       address: addressJson,
-      paymentMethod: 'razorpay',
+      paymentMethod: widget.paymentMethod,
       totalAmount: cartController.total,
       shippingId: 1,
       stateId: 1,
@@ -1009,6 +1120,34 @@ class _PlacingOrderScreenState extends State<_PlacingOrderScreen> {
       orderId = (r.orderId ?? r.id)?.toString();
     } catch (_) {
       orderId = null;
+    }
+
+    // ⭐ Wallet-at-checkout: order is confirmed, now actually deduct the
+    // wallet portion the user chose to apply. Best-effort — the order
+    // itself is already placed either way, so a debit failure here (e.g.
+    // balance changed on another screen mid-checkout) is logged, not
+    // surfaced as an order failure.
+    if (widget.walletAmountUsed > 0) {
+      try {
+        await walletController.debit(
+          widget.walletAmountUsed,
+          orderId != null
+              ? 'Order #$orderId payment (wallet)'
+              : 'Order payment (wallet)',
+        );
+        // The backend never returns a wallet_amount for the order (it has
+        // no wallet concept), so record it locally — Order Details, the
+        // PDF invoice, and OrderScreen's "Amount Paid" row all already
+        // know how to read this (see local_order_wallet_store.dart).
+        if (orderId != null) {
+          await LocalOrderWalletStore.setWalletUsed(
+            orderId,
+            widget.walletAmountUsed,
+          );
+        }
+      } catch (e) {
+        debugPrint('Wallet debit after order failed: $e');
+      }
     }
 
     if (!mounted) return;

@@ -1,6 +1,10 @@
 import 'package:emart/Controller/notification_controller.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+
+import '../firebase_options.dart';
+import '../Controller/local_order_wallet_store.dart';
 
 import '../Controller/address_controller.dart';
 import 'splash_screen.dart';
@@ -17,8 +21,19 @@ import '../Controller/app_translations.dart';
 // Recently Viewed) — see RouteAware/didPopNext in category_screen.dart.
 final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Needed for the Firestore-backed referral system (referral_remote_store.dart)
+  // to work — both sides of a referral get credited via Firestore.
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // So Order Details/PDF/OrderScreen's existing wallet-vs-paid display
+  // (order.walletAmount) can be overridden with the real, local
+  // wallet-at-checkout amount — see local_order_wallet_store.dart.
+  await LocalOrderWalletStore.preload();
 
   // Register controllers
   Get.put(CartController(), permanent: true);

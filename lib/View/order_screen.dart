@@ -12,6 +12,7 @@ import 'order_details_screen.dart';
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
 import '../Controller/gst_controller.dart';
+import '../Controller/local_order_wallet_store.dart';
 class OrderScreen extends StatefulWidget {
   const OrderScreen({super.key});
 
@@ -155,7 +156,14 @@ class _OrderScreenState extends State<OrderScreen> {
   // 🆕 Wallet-aware helpers — `getOrderGrandTotal` keeps meaning "value of
   // the order" (unchanged, so nothing else that depends on it breaks).
   // These derive the wallet-adjusted "amount actually paid" on top of it.
+  //
+  // `order.walletAmount` is always null in practice (parsed from a
+  // `wallet_amount` field the backend never sends) — the real amount, for
+  // orders paid via local wallet-at-checkout, lives in
+  // local_order_wallet_store.dart instead.
   double getOrderWalletUsed(Datum order) {
+    final local = LocalOrderWalletStore.walletUsedFor(order.id?.toString());
+    if (local > 0) return local;
     return order.walletAmount ?? 0;
   }
 

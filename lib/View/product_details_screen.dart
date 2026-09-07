@@ -26,7 +26,7 @@ import 'package:latlong2/latlong.dart' as latlong;
 import 'emi_options_sheet.dart';
 import 'cart_screen.dart';
 import '../Controller/theme_controller.dart';
-import 'category_screen.dart'; // for CategoryScreenHelpers.trackRecentlyViewed
+import 'category_screen.dart'; 
 
 /// Small state machine used to morph the Add To Cart / Buy Now buttons
 /// through idle -> loading -> success, instead of a static label.

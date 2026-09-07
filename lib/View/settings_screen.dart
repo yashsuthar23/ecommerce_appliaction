@@ -9,6 +9,7 @@ import '../Controller/language_controller.dart';
 
 import 'login_screen.dart';
 import 'notification_screen.dart';
+import 'wallet_screen.dart';
 
 // =============================================================================
 // SETTINGS SCREEN
@@ -189,11 +190,35 @@ class _SettingsScreenState extends State<SettingsScreen>
           const SizedBox(height: 24),
 
           // ===================================================================
-          // ACCOUNT
+          // WALLET & REFERRALS
           // ===================================================================
 
           _animate(
             5,
+            _sectionTitle('Wallet & Referrals'),
+          ),
+
+          const SizedBox(height: 10),
+
+          // Wallet
+          _animate(
+            6,
+            _settingsTile(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'My Wallet',
+              subtitle: 'Balance, transactions & refer a friend',
+              onTap: () => Get.to(() => const WalletScreen()),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // ===================================================================
+          // ACCOUNT
+          // ===================================================================
+
+          _animate(
+            7,
             _sectionTitle('account'.tr),
           ),
 
@@ -201,7 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
           // Logout
           _animate(
-            6,
+            8,
             _settingsTile(
               icon: Icons.logout_rounded,
               title: 'logout'.tr,
@@ -217,7 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
           // Delete Account
           _animate(
-            7,
+            9,
             _settingsTile(
               icon: Icons.delete_forever_outlined,
               title: 'delete_account'.tr,

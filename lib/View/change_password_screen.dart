@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../Api/profile_api.dart';
+import '../Controller/theme_controller.dart';
+
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
 
@@ -10,6 +13,11 @@ class ChangePasswordScreen extends StatefulWidget {
 
 class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  /// App's current accent color (Settings > Theme), so this screen
+  /// stays in sync with whatever color the user picked instead of
+  /// always showing the original hardcoded teal.
+  Color get primary => ThemeController.to.accentColor.value;
 
   bool _isDark = true;
   Color _onBg = Colors.white;
@@ -58,6 +66,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   bool newVisible = false;
   bool confirmVisible = false;
 
+  bool _isSubmitting = false;
+
   @override
   void dispose() {
     oldPasswordController.dispose();
@@ -66,13 +76,36 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     super.dispose();
   }
 
-  void _changePassword() {
-    if (_formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('password_changed_successfully'.tr)),
-      );
+  Future<void> _changePassword() async {
+    if (!_formKey.currentState!.validate() || _isSubmitting) return;
 
+    setState(() => _isSubmitting = true);
+
+    final result = await ProfileApi.changePassword(
+      oldPassword: oldPasswordController.text,
+      newPassword: newPasswordController.text,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (result['success'] == true) {
+      Get.snackbar(
+        'success'.tr,
+        'password_changed_successfully'.tr,
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+      );
       Navigator.pop(context);
+    } else {
+      Get.snackbar(
+        'error'.tr,
+        (result['message'] as String?) ?? 'something_went_wrong'.tr,
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.redAccent,
+        colorText: Colors.white,
+      );
     }
   }
 
@@ -160,8 +193,14 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       width: 110,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(30),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF2EE6D6), Color(0xFF18B5A5)],
+                        gradient: LinearGradient(
+                          colors: [
+                            primary,
+                            Color.alphaBlend(
+                              Colors.black.withOpacity(.18),
+                              primary,
+                            ),
+                          ],
                         ),
                       ),
                       child: const Icon(
@@ -249,22 +288,34 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                               width: double.infinity,
                               height: 58,
                               child: ElevatedButton(
-                                onPressed: _changePassword,
+                                onPressed: _isSubmitting ? null : _changePassword,
                                 style: ElevatedButton.styleFrom(
                                   elevation: 0,
-                                  backgroundColor: const Color(0xFF18C9BB),
+                                  backgroundColor: primary,
+                                  disabledBackgroundColor: primary.withOpacity(.6),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(18),
                                   ),
                                 ),
-                                child: Text(
-                                  'update_password'.tr,
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                                child: _isSubmitting
+                                    ? const SizedBox(
+                                        height: 22,
+                                        width: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.4,
+                                          valueColor: AlwaysStoppedAnimation(
+                                            Colors.white,
+                                          ),
+                                        ),
+                                      )
+                                    : Text(
+                                        'update_password'.tr,
+                                        style: TextStyle(
+                                          fontSize: 17,
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                               ),
                             ),
                           ],
@@ -337,7 +388,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: const BorderSide(color: Color(0xFF2EE6D6), width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.5),
         ),
       ),
     );

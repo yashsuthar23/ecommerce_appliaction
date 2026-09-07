@@ -17,6 +17,7 @@ import 'cart_screen.dart';
 import '../Controller/app_colors.dart';
 import '../Controller/theme_controller.dart';
 import '../Controller/gst_controller.dart';
+import '../Controller/local_order_wallet_store.dart';
 
 class OrderDetailScreen extends StatelessWidget {
   final Datum order;
@@ -169,7 +170,15 @@ class OrderDetailScreen extends StatelessWidget {
   }
 
   // 🆕 How much of this order's Grand Total was covered by wallet balance.
+  //
+  // The backend has no wallet concept, so `order.walletAmount` (parsed
+  // from a `wallet_amount` JSON field the API never actually sends) is
+  // always null — the real figure, when wallet-at-checkout was used, is
+  // recorded locally at order-placement time instead (see
+  // local_order_wallet_store.dart / payment_screen.dart).
   double getWalletUsed() {
+    final local = LocalOrderWalletStore.walletUsedFor(order.id?.toString());
+    if (local > 0) return local;
     return order.walletAmount ?? 0;
   }
 

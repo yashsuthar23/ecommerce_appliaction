@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'wallet_controller.dart';
 
 import '../Api/register_api.dart';
 import '../Controller/profile_controller.dart';
@@ -140,6 +141,7 @@ class RegisterController extends GetxController {
 
         // 1. Save local preferences (Token + Name) BEFORE clearing fields
         await _saveRegisteredUser(name, email);
+        await _creditSignupBonus();
 
         // 2. 🟢 The /auth/register endpoint accepts first_name/last_name/
         // mobile but doesn't persist them (confirmed: its own response
@@ -233,6 +235,21 @@ class RegisterController extends GetxController {
     // Remember email
     await prefs.setBool("remember_me", true);
     await prefs.setString("remembered_email", email);
+  }
+
+  // ============================================================
+  // SIGNUP BONUS (local wallet — no backend endpoint yet)
+  // ============================================================
+
+  Future<void> _creditSignupBonus() async {
+    try {
+      final WalletController wallet = Get.isRegistered<WalletController>()
+          ? Get.find<WalletController>()
+          : Get.put(WalletController(), permanent: true);
+      await wallet.credit(50.0, "Welcome bonus");
+    } catch (e) {
+      debugPrint("Signup bonus credit error => $e");
+    }
   }
 
   // ============================================================

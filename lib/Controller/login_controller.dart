@@ -13,6 +13,8 @@ import '../Controller/language_controller.dart';
 import '../Controller/notification_controller.dart';
 import '../Controller/wishlist_controller.dart';
 import '../Controller/local_review_store.dart';
+import '../Controller/wallet_controller.dart';
+import '../Controller/referral_controller.dart';
 
 class LoginController extends GetxController {
   final LoginApi api = LoginApi();
@@ -211,6 +213,20 @@ class LoginController extends GetxController {
 
     await prefs.setString("user_email", userData["email"]?.toString() ?? "");
 
+    // Needed so per-user local stores (wallet, referral code, etc. — see
+    // local_wallet_store.dart / local_referral_store.dart) key correctly.
+    // Without this, every account that logs in (as opposed to registering
+    // fresh on this device) fell back to sharing the same "guest" bucket,
+    // which is why different accounts were seeing the same referral code
+    // and the same ₹50 balance.
+    final rawId = userData["id"];
+    final userId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+    if (userId != null) {
+      await prefs.setInt("user_id", userId);
+    } else {
+      await prefs.remove("user_id");
+    }
+
     await prefs.setBool("is_logged_in", true);
   }
 
@@ -292,6 +308,20 @@ class LoginController extends GetxController {
       profile.user.value = null;
       profile.selectedImage.value = null;
       profile.errorMessage.value = '';
+    }
+
+    // Wallet balance and referral code are cached in-memory (RxDouble/
+    // RxString) after first load and only re-read from SharedPreferences
+    // on controller creation — so on the SAME running app instance, the
+    // next user (login or fresh register) would otherwise keep seeing the
+    // previous user's code/balance until an app restart. Delete them here
+    // so WalletScreen recreates them fresh, keyed to whoever logs in next.
+    if (Get.isRegistered<WalletController>()) {
+      Get.delete<WalletController>(force: true);
+    }
+
+    if (Get.isRegistered<ReferralController>()) {
+      Get.delete<ReferralController>(force: true);
     }
 
     // Local reviews are device-only/user-session data in this project.

@@ -106,6 +106,7 @@ class AppTranslations extends Translations {
     'required_field': 'Required field',
     'update_password': 'Update Password',
     'password_changed_successfully': 'Password changed successfully',
+    'something_went_wrong': 'Something went wrong. Please try again.',
 
     // Terms & Privacy screen
     'privacy_intro': 'Please read our privacy guidelines carefully. We value your trust and ensure your personal data remains fully protected.',
@@ -533,6 +534,7 @@ class AppTranslations extends Translations {
     'required_field': 'आवश्यक फ़ील्ड',
     'update_password': 'पासवर्ड अपडेट करें',
     'password_changed_successfully': 'पासवर्ड सफलतापूर्वक बदला गया',
+    'something_went_wrong': 'कुछ गलत हो गया। कृपया पुनः प्रयास करें।',
 
     // Terms & Privacy screen
     'privacy_intro': 'कृपया हमारे गोपनीयता दिशानिर्देशों को ध्यान से पढ़ें। हम आपके भरोसे को महत्व देते हैं और आपका व्यक्तिगत डेटा पूरी तरह सुरक्षित रखते हैं।',
@@ -960,6 +962,7 @@ class AppTranslations extends Translations {
     'required_field': 'જરૂરી ફીલ્ડ',
     'update_password': 'પાસવર્ડ અપડેટ કરો',
     'password_changed_successfully': 'પાસવર્ડ સફળતાપૂર્વક બદલાયો',
+    'something_went_wrong': 'કંઈક ખોટું થયું. કૃપા કરી ફરી પ્રયાસ કરો.',
 
     // Terms & Privacy screen
     'privacy_intro': 'કૃપા કરી અમારી ગોપનીયતા માર્ગદર્શિકા કાળજીપૂર્વક વાંચો. અમે તમારા વિશ્વાસને મહત્વ આપીએ છીએ અને તમારો વ્યક્તિગત ડેટા સંપૂર્ણપણે સુરક્ષિત રાખીએ છીએ.',

@@ -129,6 +129,68 @@ class ProfileApi {
     }
   }
 
+  /// 🟢 Password change karva mate.
+  ///
+  /// NOTE: endpoint + field names follow this API's `/user/...` route
+  /// style and the usual Laravel change-password convention
+  /// (old_password / new_password / new_password_confirmation).
+  /// This wasn't in the Postman collection used for `updateProfile`,
+  /// so double check the exact route/field names against the real
+  /// backend and adjust here if needed — the UI (ChangePasswordScreen)
+  /// won't need to change either way.
+  static Future<Map<String, dynamic>> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    try {
+      if (await _hasNoToken()) {
+        return {
+          "success": false,
+          "message": "Session expired. Please log in again.",
+        };
+      }
+
+      final headers = await _authHeaders();
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/user/change-password'),
+        headers: headers,
+        body: jsonEncode({
+          'old_password': oldPassword,
+          'new_password': newPassword,
+          'new_password_confirmation': newPassword,
+        }),
+      );
+
+      print("CHANGE PASSWORD STATUS => ${response.statusCode}");
+      print("CHANGE PASSWORD BODY => ${response.body}");
+
+      if (_isHtmlResponse(response)) {
+        return {
+          "success": false,
+          "message": "Session expired. Please log in again.",
+        };
+      }
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode == 200) {
+        return {
+          "success": true,
+          "message": data["message"] ?? "Password changed successfully",
+        };
+      }
+
+      return {
+        "success": false,
+        "message": data["message"] ?? "Failed to change password",
+      };
+    } catch (e) {
+      print("CHANGE PASSWORD ERROR: $e");
+      return {"success": false, "message": e.toString()};
+    }
+  }
+
   /// 🟢 Copies the picked file to a new temp file with a clean, safe
   /// filename (no spaces or special characters). This works around the
   /// backend failing to save files whose original name contains a space
